@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172" height="28" role="img" aria-label="VibeStage에 전시 중">
+  <title>VibeStage에 전시 중</title>
+  <rect width="172" height="28" rx="6" fill="#1C1917"/>
+  <rect x="1" y="1" width="170" height="26" rx="5" fill="none" stroke="#3a3532" stroke-width="1"/>
+  <rect x="10" y="8" width="5.5" height="12" rx="1" fill="#8FA8BC"/>
+  <rect x="17" y="8" width="5.5" height="12" rx="1" fill="#56728A"/>
+  <text x="32" y="18.5" font-family="Pretendard,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif" font-size="12.5" font-weight="600" fill="#FDFCFA">VibeStage</text>
+  <text x="97" y="18.5" font-family="Pretendard,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif" font-size="12" fill="#A8A29E">·</text>
+  <text x="105" y="18.5" font-family="Pretendard,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif" font-size="12" fill="#C9C2B8">전시 중</text>
+</svg>

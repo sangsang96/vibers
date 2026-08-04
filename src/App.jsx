@@ -89,31 +89,44 @@ export default function App() {
   const [stats, setStats] = useState(null);   // 관리자 통계
   const [users, setUsers] = useState([]);     // 관리자: 사용자 목록
   const [adminComments, setAdminComments] = useState([]); // 관리자: 전체 댓글
+  const [unread, setUnread] = useState(0);   // 안 읽은 알림 수
+  const [notis, setNotis] = useState([]);    // 알림 목록
   const [legalDoc, setLegalDoc] = useState(null); // 'terms' | 'privacy' | null (약관 모달)
   const isMobile = useIsMobile();
 
   const flash = (t) => { setToast(t); setTimeout(() => setToast(""), 2800); };
 
   // 작품 목록은 처음 한 번 서버에서 불러온다.
+  // 공유 링크(/p/123 → /?p=123)로 들어온 경우 해당 작품 상세를 바로 연다.
   useEffect(() => {
     let active = true;
     db.fetchProjects()
-      .then((rows) => { if (active) setItems(rows); })
+      .then((rows) => {
+        if (!active) return;
+        setItems(rows);
+        const pid = Number(new URLSearchParams(window.location.search).get("p"));
+        if (pid) {
+          const target = rows.find((x) => x.id === pid);
+          if (target) openDetail(target);
+          window.history.replaceState(null, "", "/");
+        }
+      })
       .catch(() => { if (active) flash("작품을 불러오지 못했습니다. (테이블이 생성됐는지 확인)"); });
     db.fetchCategories().then((cs) => { if (active && cs.length) setCats(cs); }).catch(() => {});
     return () => { active = false; };
   }, []);
 
-  // 로그인 상태가 바뀌면 내가 누른 좋아요 / 보관한 작품을 다시 읽는다.
+  // 로그인 상태가 바뀌면 내가 누른 좋아요 / 보관한 작품 / 안 읽은 알림 수를 다시 읽는다.
   useEffect(() => {
     let active = true;
-    if (!user) { setLiked({}); setSaved({}); return; }
+    if (!user) { setLiked({}); setSaved({}); setUnread(0); setNotis([]); return; }
     db.fetchMyLikes(user.id).then((ids) => {
       if (active) setLiked(Object.fromEntries(ids.map((id) => [id, true])));
     }).catch(() => {});
     db.fetchMyBookmarks(user.id).then((ids) => {
       if (active) setSaved(Object.fromEntries(ids.map((id) => [id, true])));
     }).catch(() => {});
+    db.fetchUnreadCount(user.id).then((n) => { if (active) setUnread(n); }).catch(() => {});
     return () => { active = false; };
   }, [user]);
 
@@ -124,6 +137,28 @@ export default function App() {
     db.fetchComments(p.id)
       .then((cs) => setComments((prev) => ({ ...prev, [p.id]: cs })))
       .catch(() => {});
+  };
+
+  // 알림함 열기: 목록 불러오고 전부 읽음 처리
+  const openNoti = async () => {
+    if (!requireAuth("noti")) return;
+    setView("noti");
+    try {
+      const rows = await db.fetchNotifications(user.id);
+      setNotis(rows);
+      await db.markNotificationsRead(user.id);
+      setUnread(0);
+    } catch { /* 테이블 미생성 시 조용히 빈 목록 */ }
+  };
+
+  // 관리자: 이번 주의 무대 지정
+  const pickFeatured = async (id, note) => {
+    try {
+      await db.setFeatured(id, note);
+      const rows = await db.fetchProjects();
+      setItems(rows);
+      flash("이번 주의 무대를 지정했습니다 🎪");
+    } catch { flash("지정 실패 — schema_growth.sql(쿼리06) 실행 여부를 확인하세요"); }
   };
 
   // 로그인 안 되어 있으면 인증 화면으로 보내고, 로그인 후 원래 하려던 곳으로 복귀
@@ -257,12 +292,15 @@ export default function App() {
         onShare={() => requireAuth("share") && setView("share")}
         onLogout={logout}
         onLogin={() => { setAuthNext("feed"); setView("auth"); }}
+        onBell={openNoti} unread={unread}
       />
       <main style={S.main}>
         {view === "feed" && (
           <Feed list={filtered} q={q} setQ={setQ} cat={cat} setCat={setCat} cats={cats}
-            onOpen={openDetail} onLike={like} liked={liked} onSave={toggleSave} saved={saved} total={items.length} />
+            onOpen={openDetail} onLike={like} liked={liked} onSave={toggleSave} saved={saved} total={items.length}
+            featured={[...items].filter((p) => p.featured_at).sort((a, b) => new Date(b.featured_at) - new Date(a.featured_at))[0]} />
         )}
+        {view === "noti" && <Noti list={notis} onOpen={(pid) => { const p = items.find((x) => x.id === pid); if (p) openDetail(p); }} />}
         {view === "saved" && (
           <Bookmarks list={items.filter((p) => saved[p.id])} onOpen={openDetail}
             onLike={like} liked={liked} onSave={toggleSave} saved={saved} />
@@ -291,7 +329,7 @@ export default function App() {
           <Admin isAdmin={isAdmin} user={user} onGoLogin={() => { setAuthNext("admin"); setView("auth"); }}
             items={items} allComments={adminComments} onDeleteItem={deleteItem} onDeleteComment={deleteComment}
             stats={stats} users={users} onDeleteUser={deleteUser}
-            cats={cats} onAddCat={addCat} onDeleteCat={deleteCat} />
+            cats={cats} onAddCat={addCat} onDeleteCat={deleteCat} onPickFeatured={pickFeatured} />
         )}
       </main>
       {toast && <div style={S.toast} className="toast-in">{toast}</div>}
@@ -319,7 +357,7 @@ function MockBanner() {
   );
 }
 
-function Header({ view, setView, savedCount, user, username, isAdmin, onShare, onLogout, onLogin }) {
+function Header({ view, setView, savedCount, user, username, isAdmin, onShare, onLogout, onLogin, onBell, unread }) {
   const Tab = ({ id, label, badge }) => (
     <button onClick={() => setView(id)} className="tab"
       style={{ ...S.tab, ...(view === id ? S.tabActive : {}) }}>
@@ -340,6 +378,9 @@ function Header({ view, setView, savedCount, user, username, isAdmin, onShare, o
               <span style={S.userChip}>
                 @{username}{isAdmin && <span style={S.adminTag}>관리자</span>}
               </span>
+              <button onClick={onBell} style={S.bellBtn} className="chip" aria-label="알림">
+                🔔{unread > 0 && <span style={S.bellBadge}>{unread > 9 ? "9+" : unread}</span>}
+              </button>
               <button onClick={onLogout} style={S.ghostBtn} className="chip">로그아웃</button>
               <button onClick={onShare} style={S.cta} className="cta glow">+ 작품 자랑하기</button>
             </>
@@ -555,9 +596,50 @@ function Auth({ onDone, onCancel, onOpenLegal }) {
 }
 
 const pwScoreColor = (s) => (s <= 1 ? "#A8A29E" : s === 2 ? "#8A837C" : s === 3 ? "#57534E" : "#1C1917");
+
+// 클립보드 복사 + 버튼 라벨 피드백 (2초 뒤 원복)
+function copyText(text, setCopied, key) {
+  try { navigator.clipboard.writeText(text); } catch { /* 클립보드 미지원 시 무시 */ }
+  setCopied(key);
+  setTimeout(() => setCopied(""), 2000);
+}
+
+// 알림 시간 표시: "방금", "n분 전", "n시간 전", 날짜
+function timeAgo(iso) {
+  const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (diff < 60) return "방금";
+  if (diff < 3600) return `${Math.floor(diff / 60)}분 전`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}시간 전`;
+  return new Date(iso).toLocaleDateString("ko-KR");
+}
+
+function Noti({ list, onOpen }) {
+  return (
+    <div style={S.formWrap} className="rise">
+      <h1 style={S.formH1} className="rise-1">알림</h1>
+      <p style={S.formSub} className="rise-2">내 작품에 달린 반응이 여기에 모여요.</p>
+      {list.length === 0 ? (
+        <p style={S.empty}>아직 알림이 없습니다. 작품을 무대에 올리면 반응이 도착해요.</p>
+      ) : list.map((n) => (
+        <div key={n.id} style={{ ...S.notiRow, ...(n.is_read ? {} : S.notiUnread) }}
+          onClick={() => n.project_id && onOpen(n.project_id)}>
+          <span style={S.notiIcon}>{n.type === "like" ? "♥" : "💬"}</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={S.notiText}>
+              <b>@{n.actor_username}</b>님이 <b>{n.project_title}</b>에
+              {n.type === "like" ? " 좋아요를 눌렀어요" : " 댓글을 남겼어요"}
+            </div>
+            {n.comment_text && <div style={S.notiComment}>“{n.comment_text}”</div>}
+            <div style={S.notiTime}>{timeAgo(n.created_at)}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 const pwScoreText = (s) => (s <= 1 ? "약함" : s === 2 ? "보통" : s === 3 ? "좋음" : "강함");
 
-function Feed({ list, q, setQ, cat, setCat, cats, onOpen, onLike, liked, onSave, saved, total }) {
+function Feed({ list, q, setQ, cat, setCat, cats, onOpen, onLike, liked, onSave, saved, total, featured }) {
   const chips = ["전체", ...cats];
   return (
     <div>
@@ -580,6 +662,28 @@ function Feed({ list, q, setQ, cat, setCat, cats, onOpen, onLike, liked, onSave,
           </div>
         </div>
       </section>
+
+      {featured && (
+        <section style={S.featWrap} className="rise-2">
+          <div style={S.featLabel}>🎪 이번 주의 무대</div>
+          <div style={S.featCard} className="card" onClick={() => onOpen(featured)}>
+            <div style={{ ...S.featThumb, background: thumbGrad(featured.hue) }}>
+              {featured.thumb
+                ? <img src={featured.thumb} alt={featured.title} style={S.thumbImg} />
+                : <span style={{ fontSize: 44, color: "#D6CFC3" }}>◨</span>}
+            </div>
+            <div style={S.featBody}>
+              <div style={S.builderRow}>@{featured.builder}</div>
+              <h2 style={S.featTitle}>{featured.title}</h2>
+              <p style={S.featDesc}>{featured.story}</p>
+              {featured.featured_note && (
+                <p style={S.featNote}>“{featured.featured_note}” <span style={S.featNoteBy}>— 운영자 코멘트</span></p>
+              )}
+              <span style={S.featMeta}>♥ {featured.likes} · 💬 {featured.comments} · ▶ {featured.demo_clicks || 0}</span>
+            </div>
+          </div>
+        </section>
+      )}
 
       <section style={S.grid}>
         {list.map((p, i) => (
@@ -604,8 +708,9 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved }) {
     <article style={{ ...S.card, animationDelay: `${i * 70}ms` }} className="card card-rise">
       <div style={{ ...S.cardThumb, background: thumbGrad(p.hue) }} onClick={() => onOpen(p)}>
         <div style={S.thumbSheen} className="sheen" />
+        {p.thumb && <img src={p.thumb} alt={p.title} style={S.thumbImg} loading="lazy" />}
         <span style={S.thumbCat}>{p.cat}</span>
-        <span style={{ ...S.thumbGlyph, color: "#D6CFC3" }}>◨</span>
+        {!p.thumb && <span style={{ ...S.thumbGlyph, color: "#D6CFC3" }}>◨</span>}
         {p.github
           ? <span style={S.freeBadge}>오픈소스</span>
           : <span style={S.viewBadge}>구경용 공개</span>}
@@ -657,6 +762,7 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
   const isLiked = !!liked[p.id];
   const [showCmt, setShowCmt] = useState(false);
   const [draft, setDraft] = useState("");
+  const [copied, setCopied] = useState("");
   const cmtRef = useRef(null);
 
   const openComment = () => {
@@ -684,7 +790,9 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
         <div className="rise">
           <div style={{ ...S.detailHero, background: thumbGrad(p.hue) }} className="rise-1">
             <div style={S.thumbSheen} className="sheen" />
-            <span style={{ ...S.thumbGlyphLg, color: "#D6CFC3" }}>◨</span>
+            {p.thumb
+              ? <img src={p.thumb} alt={p.title} style={S.thumbImg} />
+              : <span style={{ ...S.thumbGlyphLg, color: "#D6CFC3" }}>◨</span>}
           </div>
           <div style={S.builderRow} className="rise-2">@{p.builder} 의 작품</div>
           <h1 style={S.detailTitle} className="rise-2">{p.title}</h1>
@@ -701,6 +809,10 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
               onClick={() => onSave(p.id)}>
               {isSaved ? "🔖 보관됨" : "🏷 보관하기"}
             </button>
+            <button className="reactBtnLg" style={S.reactBtnLg}
+              onClick={() => copyText(`${window.location.origin}/p/${p.id}`, setCopied, "link")}>
+              {copied === "link" ? "✓ 복사됨" : "🔗 링크 공유"}
+            </button>
           </div>
           <h4 style={S.secTitle}>기술 스택</h4>
           <div style={S.tagRow}>{p.stacks.map((s) => <span key={s} style={S.tag}>{s}</span>)}</div>
@@ -716,8 +828,7 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
           {comments.map((c) => (
             <div key={c.id} style={S.comment}><b>@{c.who}</b> {c.text}</div>
           ))}
-          <div style={S.comment}><b>@curious_dev</b> 이거 어떻게 만든 거예요? 미쳤다 👏</div>
-          <div style={S.comment}><b>@startup_lee</b> 우리 회사에 쓰고 싶은데 상업용 라이선스 있나요?</div>
+          {comments.length === 0 && <p style={S.empty}>첫 댓글을 남겨보세요.</p>}
         </div>
 
         <aside style={asideStyle} className="rise-2">
@@ -738,6 +849,19 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
             <span style={S.clickStat}>⎇ 소스 방문 <b>{(p.github_clicks || 0).toLocaleString("ko-KR")}</b>회</span>
           </div>
           <div style={S.gateBox}>
+            <div style={S.gateLabel}>GitHub README에 배지 달기</div>
+            <div style={S.badgeBox}>
+              <img src="/badge.svg" alt="VibeStage에 전시 중" style={{ height: 24, display: "block" }} />
+              <p style={S.badgeHint}>내 저장소 README에 붙이면 방문자가 이 무대로 들어와요.</p>
+              <button className="chip" style={S.badgeCopy}
+                onClick={() => copyText(
+                  `[![VibeStage에 전시 중](${window.location.origin}/badge.svg)](${window.location.origin}/p/${p.id})`,
+                  setCopied, "badge")}>
+                {copied === "badge" ? "✓ 복사됨 — README에 붙여넣으세요" : "마크다운 복사"}
+              </button>
+            </div>
+          </div>
+          <div style={S.gateBox}>
             <div style={S.gateLabel}>이용 안내</div>
             <div style={S.noComm}>
               구경·데모 체험·오픈소스 활용까지 전부 <b>무료</b>입니다.
@@ -751,7 +875,26 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
 }
 
 function Share({ onSubmit, builder, cats }) {
-  const [f, setF] = useState({ title: "", cat: cats[0] || "웹앱", story: "", demo: "", github: "", sns: [""], stacks: [] });
+  const [f, setF] = useState({ title: "", cat: cats[0] || "웹앱", story: "", demo: "", github: "", sns: [""], stacks: [], thumb: "" });
+  const [thumbBusy, setThumbBusy] = useState(false);
+  const [thumbErr, setThumbErr] = useState("");
+
+  // 썸네일 선택 즉시 업로드 (2MB 이하 이미지)
+  const onThumbFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setThumbErr("");
+    if (file.size > 2 * 1024 * 1024) { setThumbErr("2MB 이하 이미지만 올릴 수 있어요."); return; }
+    if (!/^image\//.test(file.type)) { setThumbErr("이미지 파일만 올릴 수 있어요."); return; }
+    setThumbBusy(true);
+    try {
+      const url = await db.uploadThumb(file, builder || "u");
+      setF((s) => ({ ...s, thumb: url }));
+    } catch (err) {
+      setThumbErr(String(err?.message || "업로드 실패 — schema_growth.sql(쿼리06) 실행 여부를 확인하세요"));
+    }
+    setThumbBusy(false);
+  };
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
   const toggleStack = (s) => setF((st) => ({ ...st, stacks: st.stacks.includes(s) ? st.stacks.filter((x) => x !== s) : [...st.stacks, s] }));
   const setSns = (i, v) => setF((s) => ({ ...s, sns: s.sns.map((x, idx) => idx === i ? v : x) }));
@@ -776,6 +919,17 @@ function Share({ onSubmit, builder, cats }) {
         <Field label="GitHub — 링크를 남기면 '오픈소스' 배지가 붙어요 (선택)">
           <input style={S.in} value={f.github} onChange={(e) => set("github", e.target.value)} placeholder="https://github.com/username/repo" />
         </Field>
+        <Field label="썸네일 스크린샷 (권장 1200×630 · 2MB 이하 · 카톡/SNS 공유 미리보기에 사용)">
+          <input type="file" accept="image/*" onChange={onThumbFile} style={S.in} disabled={thumbBusy} />
+          {thumbBusy && <span style={S.note}>업로드 중…</span>}
+          {thumbErr && <span style={S.errText}>{thumbErr}</span>}
+          {f.thumb && (
+            <div style={S.thumbPreviewWrap}>
+              <img src={f.thumb} alt="썸네일 미리보기" style={S.thumbPreview} />
+              <button className="chip" style={S.delCancel} onClick={() => set("thumb", "")}>제거</button>
+            </div>
+          )}
+        </Field>
         <Field label="SNS">
           {f.sns.map((url, i) => (
             <div key={i} style={S.snsRow}>
@@ -792,11 +946,12 @@ function Share({ onSubmit, builder, cats }) {
             <button key={s} onClick={() => toggleStack(s)} className="chip" style={{ ...S.catChip, ...(f.stacks.includes(s) ? S.catChipActive : {}) }}>{s}</button>
           ))}</div>
         </Field>
-        <button disabled={!valid} onClick={() => onSubmit({
+        <button disabled={!valid || thumbBusy} onClick={() => onSubmit({
           title: f.title.trim(), cat: f.cat, story: f.story.trim(), demo: f.demo.trim(),
           github: f.github.trim(), sns: f.sns.map((s) => s.trim()).filter(Boolean),
           stacks: f.stacks, builder: builder || "me",
-        })} style={{ ...S.cta, width: "100%", marginTop: 8, opacity: valid ? 1 : 0.45 }} className="cta">무대에 올리기</button>
+          ...(f.thumb ? { thumb: f.thumb } : {}), // 쿼리06 실행 전에도 등록이 깨지지 않게 값 있을 때만 포함
+        })} style={{ ...S.cta, width: "100%", marginTop: 8, opacity: (valid && !thumbBusy) ? 1 : 0.45 }} className="cta">무대에 올리기</button>
       </div>
     </div>
   );
@@ -838,9 +993,13 @@ function Mine({ items, username }) {
 // ── 관리자 콘솔 ─────────────────────────────────────────────
 // 더 이상 하드코딩 비밀번호가 없습니다. 권한은 서버의 profiles.role 로만 결정됩니다.
 // 실제 삭제 보호는 반드시 Supabase RLS 정책으로 서버에서 한 번 더 막아야 합니다(문서 참고).
-function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onDeleteComment, stats, users, onDeleteUser, cats, onAddCat, onDeleteCat }) {
+function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onDeleteComment, stats, users, onDeleteUser, cats, onAddCat, onDeleteCat, onPickFeatured }) {
   const [confirmId, setConfirmId] = useState(null);
   const [newCat, setNewCat] = useState("");
+  const [featSel, setFeatSel] = useState("");
+  const [featNote, setFeatNote] = useState("");
+  const currentFeat = [...items].filter((p) => p.featured_at)
+    .sort((a, b) => new Date(b.featured_at) - new Date(a.featured_at))[0];
 
   // 1) 비로그인
   if (!user) {
@@ -888,6 +1047,27 @@ function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onD
           <StatCard label="소스 방문" value={stats.githubClicks || 0} icon="⎇" hint="GitHub 이동" />
         </div>
       )}
+
+      {/* ── 이번 주의 무대 ── */}
+      <h4 style={S.secTitle}>이번 주의 무대 (Weekly Pick)</h4>
+      {currentFeat && (
+        <p style={S.note}>현재 픽: <b>{currentFeat.title}</b>{currentFeat.featured_note ? ` — “${currentFeat.featured_note}”` : ""}</p>
+      )}
+      <div style={S.catAddRow}>
+        <select style={{ ...S.in, flex: 1 }} value={featSel} onChange={(e) => setFeatSel(e.target.value)}>
+          <option value="">작품 선택…</option>
+          {items.map((p) => <option key={p.id} value={p.id}>{p.title} (@{p.builder})</option>)}
+        </select>
+      </div>
+      <div style={S.catAddRow}>
+        <input style={{ ...S.in, flex: 1 }} value={featNote} onChange={(e) => setFeatNote(e.target.value)}
+          placeholder="선정 사유 코멘트 (홈 상단에 함께 표시돼요)" />
+        <button className="cta" style={{ ...S.cta, opacity: featSel ? 1 : 0.45 }} disabled={!featSel}
+          onClick={() => { onPickFeatured(Number(featSel), featNote.trim()); setFeatNote(""); setFeatSel(""); }}>
+          지정
+        </button>
+      </div>
+      <p style={S.note}>매주 월요일에 한 작품을 골라 지정하세요. 홈 최상단 히어로로 노출됩니다.</p>
 
       {/* ── 카테고리 관리 ── */}
       <h4 style={S.secTitle}>카테고리 관리 ({cats.length})</h4>
@@ -1170,7 +1350,7 @@ const S = {
   authWrap: { maxWidth: 440, margin: "0 auto" },
   authTabs: { display: "flex", gap: 4, background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 10, padding: 4, marginBottom: 24 },
   authTab: { flex: 1, padding: "9px 0", border: "1px solid transparent", background: "none", borderRadius: 7, fontSize: 14, fontWeight: 500, color: C.sub, cursor: "pointer", transition: "all .15s" },
-  authTabOn: { background: C.paper, color: C.ink, borderColor: C.line },
+  authTabOn: { background: C.paper, color: C.ink, border: `1px solid ${C.line}` },
   formH1: { fontWeight: 600, fontSize: 34, letterSpacing: "-.025em", margin: "8px 0", color: C.ink },
   formSub: { color: C.sub, fontSize: 15, marginBottom: 28, lineHeight: 1.6 },
   field: { display: "block", marginBottom: 18 },
@@ -1215,6 +1395,35 @@ const S = {
   footer: { textAlign: "center", padding: "40px 24px", fontSize: 12.5, color: C.muted, borderTop: `1px solid ${C.line}`, position: "relative", zIndex: 2 },
   footerSep: { margin: "0 8px", color: C.line },
   footerAdmin: { background: "none", border: "none", color: C.muted, fontSize: 12.5, cursor: "pointer", textDecoration: "underline", padding: 0 },
+
+  // ── 알림 ──
+  bellBtn: { position: "relative", background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 8, padding: "7px 11px", fontSize: 14, cursor: "pointer", flexShrink: 0 },
+  bellBadge: { position: "absolute", top: -6, right: -6, background: C.accentDark, color: "#fff", borderRadius: 20, fontSize: 10, fontWeight: 600, padding: "1px 5px", minWidth: 16, textAlign: "center" },
+  notiRow: { display: "flex", gap: 12, alignItems: "flex-start", background: C.paper, border: `1px solid ${C.line}`, borderRadius: 12, padding: "13px 16px", marginBottom: 8, cursor: "pointer" },
+  notiUnread: { borderColor: C.accent, background: "#F6F8FA" },
+  notiIcon: { fontSize: 16, marginTop: 2, flexShrink: 0, color: C.accentDark },
+  notiText: { fontSize: 14, color: C.ink, lineHeight: 1.5 },
+  notiComment: { fontSize: 13, color: C.sub, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  notiTime: { fontSize: 11.5, color: C.muted, marginTop: 4 },
+  // ── 이번 주의 무대 ──
+  featWrap: { marginBottom: 8 },
+  featLabel: { fontSize: 12, fontWeight: 600, color: C.accentDark, textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 10 },
+  featCard: { display: "flex", gap: 0, background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 16, overflow: "hidden", cursor: "pointer", flexWrap: "wrap" },
+  featThumb: { flex: "1 1 300px", minHeight: 200, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  featBody: { flex: "1 1 320px", padding: "24px 28px", display: "flex", flexDirection: "column", gap: 6 },
+  featTitle: { fontWeight: 600, fontSize: 24, letterSpacing: "-.02em", margin: 0, color: C.ink },
+  featDesc: { fontSize: 14, color: C.sub, lineHeight: 1.6, margin: 0, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" },
+  featNote: { fontSize: 13.5, color: C.accentDark, margin: "6px 0 0", lineHeight: 1.55 },
+  featNoteBy: { color: C.muted, fontSize: 12 },
+  featMeta: { fontSize: 12.5, color: C.muted, marginTop: "auto", paddingTop: 8 },
+  // ── 썸네일 ──
+  thumbImg: { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" },
+  thumbPreviewWrap: { display: "flex", alignItems: "flex-end", gap: 10, marginTop: 10 },
+  thumbPreview: { width: 180, height: 95, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` },
+  // ── GitHub 배지 ──
+  badgeBox: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 10, padding: 14, display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" },
+  badgeHint: { fontSize: 12, color: C.sub, margin: 0, lineHeight: 1.5 },
+  badgeCopy: { background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 500, color: C.ink, cursor: "pointer" },
 
   adminLoginWrap: { maxWidth: 420, margin: "40px auto 0", textAlign: "center" },
   adminLockBig: { fontSize: 44, marginBottom: 8 },

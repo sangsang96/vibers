@@ -186,6 +186,58 @@ export async function trackClick(projectId, kind, userId) {
   if (error) throw error;
 }
 
+// ── 인앱 알림 ───────────────────────────────────────────────
+// 내 작품에 좋아요/댓글이 달리면 DB 트리거(schema_growth.sql)가 행을 만들어준다.
+export async function fetchUnreadCount(userId) {
+  if (isMock || !userId) return 0;
+  const { count } = await supabase
+    .from("notifications").select("*", { count: "exact", head: true })
+    .eq("user_id", userId).eq("is_read", false);
+  return count || 0;
+}
+
+export async function fetchNotifications(userId) {
+  if (isMock || !userId) return [];
+  const { data, error } = await supabase
+    .from("notifications").select("*")
+    .eq("user_id", userId).order("created_at", { ascending: false }).limit(30);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function markNotificationsRead(userId) {
+  if (isMock || !userId) return;
+  await supabase.from("notifications").update({ is_read: true })
+    .eq("user_id", userId).eq("is_read", false);
+}
+
+// ── 이번 주의 무대 (Weekly Pick, 관리자 전용) ────────────────
+export async function setFeatured(projectId, note) {
+  if (isMock) {
+    mem.projects.forEach((p) => { p.featured_at = null; p.featured_note = null; });
+    const p = mem.projects.find((x) => x.id === projectId);
+    if (p) { p.featured_at = new Date().toISOString(); p.featured_note = note; }
+    return;
+  }
+  // 이전 픽 해제 후 새 픽 지정 (히어로엔 최신 featured_at 1개만 노출되지만 깔끔하게 정리)
+  await supabase.from("projects").update({ featured_at: null, featured_note: null }).not("featured_at", "is", null);
+  const { error } = await supabase.from("projects")
+    .update({ featured_at: new Date().toISOString(), featured_note: note || null })
+    .eq("id", projectId);
+  if (error) throw error;
+}
+
+// ── 썸네일 업로드 (2MB 이하 이미지 → 공개 URL 반환) ──────────
+export async function uploadThumb(file, prefix) {
+  if (isMock) throw new Error("미리보기 모드에서는 업로드할 수 없습니다");
+  const ext = (file.name.split(".").pop() || "png").toLowerCase();
+  const path = `${prefix || "u"}/${Date.now()}.${ext}`;
+  const { error } = await supabase.storage.from("thumbnails").upload(path, file);
+  if (error) throw error;
+  const { data } = supabase.storage.from("thumbnails").getPublicUrl(path);
+  return data.publicUrl;
+}
+
 // ── 관리자: 통계 ────────────────────────────────────────────
 // 가입자 수, 작품 수, 댓글/좋아요 수, 데모·깃허브 누적 클릭
 export async function fetchStats() {
