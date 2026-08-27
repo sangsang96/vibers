@@ -652,7 +652,7 @@ function Feed({ list, q, setQ, cat, setCat, cats, onOpen, onLike, liked, onSave,
           현재 <b>{total}개</b> 작품 공개 중.
         </p>
         <div className="rise-3">
-          <input style={S.search} placeholder="검색 — 자동화, 대시보드, n8n…"
+          <input style={S.search} placeholder="검색 — 자동화, 대시보드, n8n…" aria-label="작품 검색"
             value={q} onChange={(e) => setQ(e.target.value)} />
           <div style={S.cats}>
             {chips.map((c) => (
@@ -819,7 +819,7 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
 
           <h4 style={S.secTitle}>댓글 {p.comments}</h4>
           <div style={S.cmtInputRow}>
-            <input ref={cmtRef} style={{ ...S.in, flex: 1 }} value={draft}
+            <input ref={cmtRef} style={{ ...S.in, flex: 1 }} value={draft} aria-label="댓글 입력"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && submit()}
               placeholder={canWrite ? "댓글을 남겨보세요" : "댓글을 쓰려면 로그인하세요"} />
@@ -1182,7 +1182,7 @@ const thumbGrad = () => "#F7F4EF";
 // ============================================================
 const C = {
   bg: "#FDFCFA", paper: "#FDFCFA", paperAlt: "#F7F4EF",
-  ink: "#1C1917", sub: "#57534E", muted: "#A8A29E",
+  ink: "#1C1917", sub: "#57534E", muted: "#78716C", // muted는 WCAG 4.5:1 충족(#FDFCFA 위 ≈4.8:1)
   line: "#E7E2DB", lineStrong: "#D9D2C7",
   accent: "#647E93",        // 밑줄·포커스·틴트 등 장식용 슬레이트 블루
   accentDark: "#56728A",    // 버튼 배경·링크 텍스트 (흰 글씨 대비 AA 확보)
@@ -1245,6 +1245,20 @@ const CSS = `
 
 input,textarea,select { font-family:'Pretendard', -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif; }
 input:focus,textarea:focus,select:focus { outline:2px solid ${C.accent}; outline-offset:1px; }
+
+/* 키보드 사용자용 포커스 표시 — 마우스 클릭엔 안 뜨고 Tab 이동에만 뜬다 */
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid ${C.accent}; outline-offset: 2px; border-radius: 4px;
+}
+input[type="checkbox"]:focus-visible, input[type="file"]:focus-visible {
+  outline: 2px solid ${C.accent}; outline-offset: 2px;
+}
+
+/* 모바일 여백·터치 보정 */
+@media (max-width: 640px) {
+  main { padding-left: 18px !important; padding-right: 18px !important; }
+  header { padding-left: 16px !important; padding-right: 16px !important; }
+}
 `;
 
 const S = {
@@ -1271,12 +1285,12 @@ const S = {
 
   hero: { padding: "56px 0 44px", position: "relative" },
   heroGlow: { display: "none" },
-  h1: { fontWeight: 600, fontSize: 48, lineHeight: 1.12, margin: 0, letterSpacing: "-.03em", position: "relative", color: C.ink },
+  h1: { fontWeight: 600, fontSize: "clamp(30px, 7vw, 48px)", lineHeight: 1.12, margin: 0, letterSpacing: "-.03em", position: "relative", color: C.ink },
   em: { fontStyle: "normal", color: C.ink, background: `linear-gradient(to top, ${C.accentTint} 40%, transparent 40%)`, borderRadius: 6, padding: "0 4px", boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone" },
   heroP: { color: C.sub, fontSize: 16, maxWidth: 620, marginTop: 20, lineHeight: 1.6 },
   search: { width: "100%", maxWidth: 520, padding: "12px 16px", fontSize: 15, border: `1px solid ${C.line}`, borderRadius: 10, background: C.paper, marginTop: 28, display: "block" },
   cats: { display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" },
-  catChip: { background: C.paper, border: `1px solid ${C.line}`, padding: "6px 12px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: C.sub },
+  catChip: { background: C.paper, border: `1px solid ${C.line}`, padding: "8px 14px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: C.sub, minHeight: 36 },
   catChipActive: { background: C.accentDark, color: "#fff", borderColor: C.accentDark },
 
   grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 24, marginTop: 20 },
@@ -1304,7 +1318,7 @@ const S = {
   back: { background: "none", border: "none", color: C.sub, cursor: "pointer", fontSize: 14, padding: "4px 0", marginBottom: 18 },
   detailGrid: { display: "grid", gridTemplateColumns: "1fr 340px", gap: 48 },
   detailHero: { height: 260, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 20, position: "relative", overflow: "hidden", border: `1px solid ${C.line}` },
-  detailTitle: { fontWeight: 600, fontSize: 34, margin: "8px 0", letterSpacing: "-.025em", wordBreak: "keep-all", overflowWrap: "break-word", color: C.ink },
+  detailTitle: { fontWeight: 600, fontSize: "clamp(25px, 6vw, 34px)", margin: "8px 0", letterSpacing: "-.025em", wordBreak: "keep-all", overflowWrap: "break-word", color: C.ink },
   detailDesc: { color: C.sub, fontSize: 16, lineHeight: 1.7 },
   reactBar: { display: "flex", gap: 10, alignItems: "center", marginTop: 24, paddingTop: 20, borderTop: `1px solid ${C.line}` },
   reactBtnLg: { background: C.paper, border: `1px solid ${C.line}`, cursor: "pointer", fontSize: 14, color: C.ink, fontWeight: 500, padding: "9px 16px", borderRadius: 8 },
@@ -1351,7 +1365,7 @@ const S = {
   authTabs: { display: "flex", gap: 4, background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 10, padding: 4, marginBottom: 24 },
   authTab: { flex: 1, padding: "9px 0", border: "1px solid transparent", background: "none", borderRadius: 7, fontSize: 14, fontWeight: 500, color: C.sub, cursor: "pointer", transition: "all .15s" },
   authTabOn: { background: C.paper, color: C.ink, border: `1px solid ${C.line}` },
-  formH1: { fontWeight: 600, fontSize: 34, letterSpacing: "-.025em", margin: "8px 0", color: C.ink },
+  formH1: { fontWeight: 600, fontSize: "clamp(26px, 6vw, 34px)", letterSpacing: "-.025em", margin: "8px 0", color: C.ink },
   formSub: { color: C.sub, fontSize: 15, marginBottom: 28, lineHeight: 1.6 },
   field: { display: "block", marginBottom: 18 },
   fieldLabel: { display: "block", fontSize: 13, fontWeight: 500, marginBottom: 7, color: C.ink },
@@ -1411,7 +1425,7 @@ const S = {
   featCard: { display: "flex", gap: 0, background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 16, overflow: "hidden", cursor: "pointer", flexWrap: "wrap" },
   featThumb: { flex: "1 1 300px", minHeight: 200, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   featBody: { flex: "1 1 320px", padding: "24px 28px", display: "flex", flexDirection: "column", gap: 6 },
-  featTitle: { fontWeight: 600, fontSize: 24, letterSpacing: "-.02em", margin: 0, color: C.ink },
+  featTitle: { fontWeight: 600, fontSize: "clamp(20px, 5vw, 24px)", letterSpacing: "-.02em", margin: 0, color: C.ink },
   featDesc: { fontSize: 14, color: C.sub, lineHeight: 1.6, margin: 0, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" },
   featNote: { fontSize: 13.5, color: C.accentDark, margin: "6px 0 0", lineHeight: 1.55 },
   featNoteBy: { color: C.muted, fontSize: 12 },
