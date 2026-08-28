@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 
 // ============================================================
 //  법적 문서: 이용약관 + 개인정보처리방침
@@ -386,21 +386,24 @@ function renderMarkdown(md) {
 
 // ── 약관 열람 모달 ─────────────────────────────────────────
 export function LegalModal({ doc, onClose }) {
+  const closeRef = useRef(null);
   useEffect(() => {
     const esc = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", esc);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // 열리면 닫기 버튼에 포커스 — 키보드/스크린리더 사용자가 모달 안에서 시작
+    closeRef.current?.focus();
     return () => { window.removeEventListener("keydown", esc); document.body.style.overflow = prev; };
   }, [onClose]);
   const md = doc === "privacy" ? PRIVACY : TERMS;
   const title = doc === "privacy" ? "개인정보처리방침" : "이용약관";
   return (
     <div style={LS.bg} onClick={onClose}>
-      <div style={LS.modal} onClick={(e) => e.stopPropagation()}>
+      <div style={LS.modal} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div style={LS.head}>
           <span style={LS.headTitle}>{title}</span>
-          <button onClick={onClose} style={LS.close} aria-label="닫기">✕</button>
+          <button ref={closeRef} onClick={onClose} style={LS.close} aria-label="닫기">✕</button>
         </div>
         <div style={LS.body}>{renderMarkdown(md)}</div>
       </div>
@@ -416,7 +419,7 @@ const LS = {
   head: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 22px", borderBottom: `1px solid ${LINE}`, flexShrink: 0 },
   headTitle: { fontWeight: 600, fontSize: 17, letterSpacing: "-.01em", color: INK },
   close: { background: CHIP, border: `1px solid ${LINE}`, borderRadius: 8, width: 34, height: 34, fontSize: 15, color: SUB, cursor: "pointer" },
-  body: { padding: "8px 24px 28px", overflowY: "auto", fontFamily: "'Pretendard','Apple SD Gothic Neo',sans-serif", color: INK, lineHeight: 1.7 },
+  body: { padding: "8px 24px 28px", overflowY: "auto", overscrollBehavior: "contain", fontFamily: "'Pretendard','Apple SD Gothic Neo',sans-serif", color: INK, lineHeight: 1.7 },
   h1: { fontSize: 22, fontWeight: 600, letterSpacing: "-.02em", margin: "20px 0 6px", lineHeight: 1.3 },
   h2: { fontSize: 16, fontWeight: 600, margin: "26px 0 6px", color: INK },
   h3: { fontSize: 14.5, fontWeight: 500, margin: "18px 0 4px", color: INK },
