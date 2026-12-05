@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- 기본 공유 미리보기 이미지 원본. 1200x630으로 스크린샷해서 public/og-default.png 로 저장 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  *{box-sizing:border-box;margin:0}
+  html,body{width:1200px;height:630px}
+  body{font-family:"Pretendard Variable",Pretendard,sans-serif;background:#1C1917;color:#F7F4EF;position:relative;overflow:hidden;word-break:keep-all}
+  .beam{position:absolute;left:50%;top:-140px;width:1100px;height:900px;transform:translateX(-50%);
+    background:radial-gradient(ellipse 38% 62% at 50% 8%,rgba(247,244,239,.20) 0%,rgba(247,244,239,.07) 45%,transparent 72%)}
+  .floor{position:absolute;left:0;right:0;bottom:0;height:150px;background:linear-gradient(180deg,transparent,rgba(219,224,229,.08))}
+  .floor::after{content:"";position:absolute;left:50%;bottom:58px;width:640px;height:46px;transform:translateX(-50%);
+    background:radial-gradient(ellipse at center,rgba(247,244,239,.22),transparent 70%)}
+  .brand{position:absolute;left:72px;top:64px;display:flex;align-items:center;gap:14px;font-size:30px;font-weight:700;letter-spacing:-.02em}
+  .copy{position:absolute;left:72px;right:72px;top:190px}
+  h1{font-size:88px;line-height:1.08;font-weight:700;letter-spacing:-.04em}
+  h1 em{font-style:normal;color:#DBE0E5}
+  p{margin-top:30px;font-size:30px;line-height:1.45;color:#C9C2B8;font-weight:500;max-width:900px}
+  .chips{position:absolute;left:72px;bottom:64px;display:flex;gap:12px}
+  .chip{border:1.5px solid rgba(247,244,239,.28);border-radius:999px;padding:10px 20px;font-size:22px;font-weight:600;color:#E7E2DB}
+</style>
+</head>
+<body>
+  <div class="beam"></div><div class="floor"></div>
+  <div class="brand">
+    <svg width="44" height="44" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="18" height="18" rx="5" fill="#F7F4EF"/><path d="M10 4 L15 14 H5 Z" fill="#1C1917" opacity=".9"/><rect x="4" y="14.5" width="12" height="1.6" rx=".8" fill="#56728A"/></svg>
+    바이브스테이지
+  </div>
+  <div class="copy">
+    <h1>내가 만든 거,<br><em>일단 자랑부터.</em></h1>
+    <p>AI로 만든 작품과, 어떤 도구로 어떻게 만들었는지까지.</p>
+  </div>
+  <div class="chips"><span class="chip">Claude Code</span><span class="chip">Cursor</span><span class="chip">Lovable</span><span class="chip">제작기</span><span class="chip">가져가기</span></div>
+</body>
+</html>

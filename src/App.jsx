@@ -145,6 +145,7 @@ export default function App() {
         db.fetchComments(pid).then((cs) => setComments((prev) => ({ ...prev, [pid]: cs }))).catch(() => {});
         return;
       }
+      flash("찾는 작품이 없거나 무대에서 내려갔어요. 다른 작품을 둘러보세요.");
     }
     const v = sp.get("v");
     const ts = sp.get("tool");
@@ -316,6 +317,17 @@ export default function App() {
     return [...AI_TOOLS.filter((t) => used.has(t)), ...[...used].filter((t) => !AI_TOOLS.includes(t))];
   }, [items]);
   const schemaReady = db.hasBundle1(items);
+  // 상세 아래 "이어서 볼 작품": 같은 AI 도구 > 같은 용도 > 최신 순으로 최대 3개
+  const related = useMemo(() => {
+    if (!sel) return [];
+    const me = items.find((x) => x.id === sel.id) || sel;
+    const myTools = new Set(arr(me.ai_tools));
+    const score = (p) => (arr(p.ai_tools).some((t) => myTools.has(t)) ? 2 : 0) + (p.cat === me.cat ? 1 : 0);
+    return items.filter((p) => p.id !== me.id)
+      .map((p) => ({ p, s: score(p) }))
+      .sort((a, b) => b.s - a.s || new Date(b.p.created_at || 0) - new Date(a.p.created_at || 0) || b.p.id - a.p.id)
+      .slice(0, 3).map((x) => x.p);
+  }, [items, sel]);
   const goTool = (t) => { setTool(t); setCat("전체"); setQ(""); setView("feed"); window.scrollTo(0, 0); };
   const startEdit = (p) => { setEditing(p); setView("edit"); window.scrollTo(0, 0); };
   const saveEdit = async (patch) => {
@@ -406,6 +418,7 @@ export default function App() {
         {loaded && view === "feed" && (
           <Feed list={filtered} q={q} setQ={setQ} cat={cat} setCat={setCat} cats={cats}
             tool={tool} setTool={setTool} toolOptions={toolOptions} firstIds={firstIds}
+            onShare={() => requireAuth("share") && setView("share")}
             onOpen={openDetail} onLike={like} liked={liked} onSave={toggleSave} saved={saved} total={items.length}
             featured={
               // 관리자 픽 우선, 없으면 최신 작품이 자동으로 무대에 오른다 (무대는 비워두지 않는다)
@@ -425,7 +438,8 @@ export default function App() {
             onTrack={trackClick} isMobile={isMobile} canWrite={!!user}
             isOwner={!!user && (items.find((x) => x.id === sel.id) || sel).builder === username}
             onSave={toggleSave} isSaved={!!saved[sel.id]} isFirst={firstIds.has(sel.id)}
-            onTool={goTool} onEdit={() => startEdit(items.find((x) => x.id === sel.id) || sel)} />
+            onTool={goTool} onEdit={() => startEdit(items.find((x) => x.id === sel.id) || sel)}
+            related={related} onOpen={openDetail} onShare={() => requireAuth("share") && setView("share")} />
         )}
         {view === "auth" && (
           <Auth onDone={() => { setView(authNext || "feed"); setAuthNext(null); flash("환영합니다"); }}
@@ -902,7 +916,8 @@ function Spotlight({ fill = "white", style }) {
   );
 }
 
-function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, onOpen, onLike, liked, onSave, saved, total, featured, firstIds }) {
+function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, onOpen, onLike, liked, onSave, saved, total, featured, firstIds, onShare }) {
+  const [copied, setCopied] = useState("");
   const chips = ["전체", ...cats];
   const toolMode = tool !== "전체";
   const showFeat = featured && !toolMode && cat === "전체" && !q;
@@ -944,7 +959,13 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
       {toolMode && (
         <div style={S.toolHead} className="rise-2">
           <h2 style={S.toolH2}><Sparkle size={18} weight="fill" color={C.accentDark} aria-hidden="true" /> {tool}로 만든 작품 {list.length}개</h2>
-          <button className="chip" style={S.catChip} onClick={() => setTool("전체")}>모든 도구 보기</button>
+          <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="chip" style={S.catChip}
+              onClick={() => copyText(`${window.location.origin}/tool/${toolSlug(tool)}`, setCopied, "tool")}>
+              {copied === "tool" ? <><Check size={13} style={{ verticalAlign: "-2px" }} /> 링크 복사됨</> : <><LinkSimple size={13} style={{ verticalAlign: "-2px" }} /> 모음 링크 공유</>}
+            </button>
+            <button className="chip" style={S.catChip} onClick={() => setTool("전체")}>모든 도구 보기</button>
+          </span>
         </div>
       )}
 
@@ -983,6 +1004,16 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
           <Card key={p.id} p={p} i={i} onOpen={onOpen} onLike={onLike} isLiked={!!liked[p.id]}
             onSave={onSave} isSaved={!!saved[p.id]} isFirst={firstIds.has(p.id)} />
         ))}
+        {list.length > 0 && !q && (
+          <button style={S.inviteCard} className="card card-rise" onClick={onShare}>
+            <span style={S.inviteSpot} aria-hidden="true" />
+            <b style={S.inviteTitle}>다음 무대는 당신 차례</b>
+            <span style={S.inviteText}>
+              {toolMode ? `${tool}로 만든 작품이 있다면 올려주세요.` : "주말에 AI로 만든 작은 도구도 충분해요. 어떻게 만들었는지 나누면 첫 후기가 달려요."}
+            </span>
+            <span style={S.inviteCta}>+ 작품 자랑하기</span>
+          </button>
+        )}
         {list.length === 0 && (
           <div style={{ ...S.empty, gridColumn: "1 / -1" }}>
             {toolMode ? `아직 ${tool}로 만든 작품이 없습니다. 첫 번째 주인공이 되어보세요.` : "조건에 맞는 작품이 없습니다."}
@@ -1106,7 +1137,7 @@ function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse, first
   );
 }
 
-function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved, isOwner, isFirst, onTool, onEdit }) {
+function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved, isOwner, isFirst, onTool, onEdit, related = [], onOpen, onShare }) {
   const isLiked = !!liked[p.id];
   // 탭 제목·브라우저 기록에 작품 이름이 남도록
   useEffect(() => {
@@ -1354,6 +1385,27 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
           </div>
         </aside>
       </div>
+      <section style={S.relWrap} aria-labelledby="rel-h">
+        <h2 id="rel-h" style={S.relH}>{related.length ? "이어서 볼 작품" : "다음 무대는 당신 차례"}</h2>
+        <div style={S.relGrid}>
+          {related.map((r) => (
+            <a key={r.id} href={`/?p=${r.id}`} style={S.relCard} className="card"
+              onClick={(e) => { e.preventDefault(); onOpen(r); }}>
+              <span style={{ ...S.relSwatch, background: coverGrad(r.hue) }} aria-hidden="true">
+                {r.thumb && <img src={r.thumb} alt="" loading="lazy" style={S.relImg} />}
+              </span>
+              <span style={{ minWidth: 0 }}>
+                <b style={S.relTitle}>{r.title}</b>
+                <span style={S.relDesc}>{howLine(r) || r.story}</span>
+              </span>
+            </a>
+          ))}
+          <button style={S.relInvite} className="card" onClick={onShare}>
+            <b style={S.relTitle}>나도 하나 올려볼까?</b>
+            <span style={S.relDesc}>주말에 만든 작은 도구도 충분해요. 필수는 6칸이에요.</span>
+          </button>
+        </div>
+      </section>
       {isMobile && (
         <div style={S.bottomBar}>
           {demoLink(S.bottomCta)}
@@ -1993,6 +2045,20 @@ input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webki
 `;
 
 const S = {
+  inviteCard: { position: "relative", overflow: "hidden", textAlign: "left", cursor: "pointer", minHeight: 220, display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 8, padding: "22px 20px", borderRadius: 14, border: `1px dashed ${C.lineStrong}`, background: C.paperAlt, color: C.ink, font: "inherit" },
+  inviteSpot: { position: "absolute", left: "50%", top: -80, width: 280, height: 260, transform: "translateX(-50%)", background: "radial-gradient(ellipse 40% 60% at 50% 20%, rgba(86,114,138,.16), transparent 70%)", pointerEvents: "none" },
+  inviteTitle: { fontSize: 19, fontWeight: 600, letterSpacing: "-.02em", position: "relative" },
+  inviteText: { fontSize: 13.5, color: C.sub, lineHeight: 1.55, position: "relative", maxWidth: "34ch" },
+  inviteCta: { marginTop: 8, alignSelf: "flex-start", background: C.accentDark, color: "#fff", borderRadius: 9, padding: "8px 14px", fontSize: 13.5, fontWeight: 600, position: "relative" },
+  relWrap: { marginTop: 48, paddingTop: 28, borderTop: `1px solid ${C.line}` },
+  relH: { fontSize: 19, fontWeight: 600, letterSpacing: "-.02em", margin: "0 0 14px", color: C.ink },
+  relGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 12 },
+  relCard: { display: "flex", alignItems: "center", gap: 12, padding: 12, border: `1px solid ${C.line}`, borderRadius: 12, background: C.paper, color: "inherit", textDecoration: "none", minWidth: 0 },
+  relSwatch: { flex: "none", width: 56, height: 56, borderRadius: 10, border: `1px solid ${C.line}`, overflow: "hidden" },
+  relImg: { width: "100%", height: "100%", objectFit: "cover", display: "block" },
+  relTitle: { display: "block", fontSize: 14.5, fontWeight: 600, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  relDesc: { display: "block", fontSize: 12.5, color: C.sub, marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  relInvite: { display: "flex", flexDirection: "column", justifyContent: "center", gap: 2, padding: "12px 14px", border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: C.paperAlt, textAlign: "left", cursor: "pointer", font: "inherit", minWidth: 0 },
   skelLine: { display: "block", height: 14, borderRadius: 6, background: C.chip, marginTop: 8 },
   skelBlock: { display: "block", width: "100%", borderRadius: 12, background: C.chip },
   cmtTime: { fontSize: 12, color: C.muted, fontWeight: 400 },
