@@ -1,0 +1,15 @@
+{
+  "name": "바이브스테이지",
+  "short_name": "바이브스테이지",
+  "description": "AI로 만든 작품을 무대에 올리고, 어떻게 만들었는지까지 나누는 쇼케이스",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FDFCFA",
+  "theme_color": "#FDFCFA",
+  "lang": "ko",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

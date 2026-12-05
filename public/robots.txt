@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Allow: /api/og
+Allow: /api/sitemap
+
+Sitemap: https://vibestage-rho.vercel.app/sitemap.xml

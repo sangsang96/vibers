@@ -1,0 +1,32 @@
+// ============================================================
+//  /sitemap.xml (Vercel Serverless Function)
+//  검색엔진이 작품 상세(/p/:id)와 AI 도구 모음(/tool/:slug)을 찾을 수 있게 목록을 만든다.
+//  vercel.json 의 rewrite 가 /sitemap.xml → /api/sitemap 으로 연결한다.
+// ============================================================
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL || "https://baxgxvdfifhdyorntgkh.supabase.co";
+const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || "sb_publishable_vWeRgyY4R2QECHXc4keZ7w__5LNb-ZE";
+const TOOLS = ["Claude Code", "Cursor", "Lovable", "v0", "Bolt", "Replit", "Codex", "ChatGPT", "Gemini", "n8n"];
+const slugOf = (t) => t.toLowerCase().replace(/[^a-z0-9가-힣]+/g, "-").replace(/^-|-$/g, "");
+
+export default async function handler(req, res) {
+  const origin = `https://${req.headers.host}`;
+  let rows = [];
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/projects?select=id,created_at&order=id.desc&limit=5000`,
+      { headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` } });
+    const j = await r.json();
+    if (Array.isArray(j)) rows = j;
+  } catch { /* 조회 실패 시 기본 주소만 */ }
+  const url = (loc, lastmod) => `  <url><loc>${loc}</loc>${lastmod ? `<lastmod>${String(lastmod).slice(0, 10)}</lastmod>` : ""}</url>`;
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    url(`${origin}/`),
+    ...rows.map((p) => url(`${origin}/p/${p.id}`, p.created_at)),
+    ...TOOLS.map((t) => url(`${origin}/tool/${slugOf(t)}`)),
+    "</urlset>",
+  ].join("\n");
+  res.setHeader("Content-Type", "application/xml; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=300, s-maxage=3600");
+  res.status(200).send(xml);
+}

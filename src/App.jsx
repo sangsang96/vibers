@@ -256,10 +256,10 @@ export default function App() {
   // 관리자 전용: 작품 삭제 (UI 게이트 + 서버 RLS 정책으로 이중 보호)
   const deleteItem = async (id) => {
     try { await db.deleteProject(id); }
-    catch { flash("삭제에 실패했습니다 (권한 확인)", "error"); return; }
+    catch (e) { console.error("[deleteProject]", e); flash("작품을 내리지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "error"); return; }
     setItems((it) => it.filter((p) => p.id !== id));
     setComments((cs) => { const n = { ...cs }; delete n[id]; return n; });
-    flash("작품을 삭제했습니다");
+    flash("작품을 무대에서 내렸습니다");
   };
   // 관리자 전용: 댓글 삭제
   const deleteComment = async (itemId, cmtId) => {
@@ -494,13 +494,13 @@ export default function App() {
             onShare={() => requireAuth("share") && setView("share")} />
         )}
         {view === "mine" && <Mine items={items} username={username} onShare={() => requireAuth("share") && setView("share")} onEdit={startEdit} onOpen={openDetail}
-          loggedIn={!!user} onLogin={() => { setAuthNext("mine"); setView("auth"); }} />}
+          loggedIn={!!user} onLogin={() => { setAuthNext("mine"); setView("auth"); }} onDelete={deleteItem} />}
         {view === "admin" && (
           <Admin isAdmin={isAdmin} user={user} onGoLogin={() => { setAuthNext("admin"); setView("auth"); }}
             items={items} allComments={adminComments} onDeleteItem={deleteItem} onDeleteComment={deleteComment}
             stats={stats} users={users} onDeleteUser={deleteUser}
             cats={cats} onAddCat={addCat} onDeleteCat={deleteCat} onPickFeatured={pickFeatured}
-            challenges={challenges} onAddChallenge={addChallenge} onDeleteChallenge={removeChallenge} />
+            challenges={challenges} onAddChallenge={addChallenge} onDeleteChallenge={removeChallenge} stages={stages} />
         )}
       </main>
       {isPhone && SHARE_BAR_VIEWS.includes(view) && (
@@ -896,7 +896,7 @@ function Noti({ list, onOpen, onBrowse }) {
   return (
     <div style={S.formWrap} className="rise">
       <h1 style={S.formH1} className="rise-1">알림</h1>
-      <p style={S.formSub} className="rise-2">내 작품에 달린 반응이 여기에 모여요.</p>
+      <p style={S.formSub} className="rise-2">내 작품에 달린 공감과 후기가 여기에 모여요.</p>
       {list.length === 0 ? (
         <div style={S.empty}>
           아직 알림이 없습니다. 작품을 무대에 올리면 반응이 도착해요.
@@ -912,7 +912,7 @@ function Noti({ list, onOpen, onBrowse }) {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={S.notiText}>
               <b>@{n.actor_username}</b>님이 <b>{n.project_title}</b>에
-              {n.type === "like" ? " 좋아요를 눌렀어요" : " 댓글을 남겼어요"}
+              {n.type === "like" ? " 공감했어요" : " 후기를 남겼어요"}
             </div>
             {n.comment_text && <div style={S.notiComment}>“{n.comment_text}”</div>}
             <div style={S.notiTime}>
@@ -1828,7 +1828,8 @@ function Field({ label, hint, children, as }) {
   );
 }
 
-function Mine({ items, username, onShare, onEdit, onOpen, loggedIn, onLogin }) {
+function Mine({ items, username, onShare, onEdit, onOpen, loggedIn, onLogin, onDelete }) {
+  const [confirmId, setConfirmId] = useState(null);
   const mine = items.filter((p) => p.builder === username);
   return (
     <div style={S.formWrap} className="rise">
@@ -1869,11 +1870,82 @@ function Mine({ items, username, onShare, onEdit, onOpen, loggedIn, onLogin }) {
               <span style={S.mineStat}><Heart size={12} /> 공감 <b>{p.likes}</b></span>
               <span style={S.mineStat}><ChatCircle size={12} /> 후기 <b>{p.comments}</b></span>
             </div>
-            <button className="chip" style={{ ...S.catChip, marginTop: 14 }} onClick={() => onEdit(p)}>
-              <PencilSimple size={13} style={{ verticalAlign: "-2px" }} /> 정보 보완하기
-            </button>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+              <button className="chip" style={S.catChip} onClick={() => onEdit(p)}>
+                <PencilSimple size={13} style={{ verticalAlign: "-2px" }} /> 정보 보완하기
+              </button>
+              {confirmId !== p.id && (
+                <button className="chip" style={{ ...S.catChip, color: C.danger }} onClick={() => setConfirmId(p.id)}>작품 내리기</button>
+              )}
+            </div>
+            {confirmId === p.id && (
+              <div style={S.confirmBox} role="alertdialog" aria-label="작품 내리기 확인">
+                <p style={{ margin: "0 0 10px", fontSize: 14, color: C.ink }}>
+                  <b>{p.title}</b>을(를) 무대에서 내릴까요? 공감, 후기, 클릭 기록도 함께 지워지고 되돌릴 수 없어요.
+                </p>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button className="cta" style={{ ...S.cta, background: C.danger }} onClick={() => { onDelete(p.id); setConfirmId(null); }}>내리기</button>
+                  <button className="chip" style={S.delCancel} onClick={() => setConfirmId(null)}>취소</button>
+                </div>
+              </div>
+            )}
           </div>
         ))}
+    </div>
+  );
+}
+
+// 관리자: 카톡 채널, 스레드, 커뮤니티에 붙여넣을 주간 소식 문구를 데이터로 만든다
+function buildDigest({ items, stages, challenges, origin, now = Date.now() }) {
+  const week = 7 * 86400000;
+  const d = new Date(now);
+  const nth = Math.ceil(d.getDate() / 7);
+  const lines = [`[바이브스테이지 이번 주 소식] ${d.getMonth() + 1}월 ${nth}주차`, ""];
+  const link = (p) => `${origin}/p/${p.id}`;
+  const pick = [...stages].sort((a, b) => b.week_no - a.week_no)[0];
+  const pickP = pick && items.find((p) => p.id === pick.project_id);
+  if (pick && pickP && now - new Date(pick.picked_at) < week) {
+    lines.push(`■ 제${pick.week_no}회 이번 주의 무대`, `${pickP.title} (@${pickP.builder})`);
+    if (pick.note) lines.push(`운영자 한마디: ${pick.note}`);
+    lines.push(link(pickP), "");
+  }
+  const fresh = items.filter((p) => p.created_at && now - new Date(p.created_at) < week);
+  if (fresh.length) {
+    lines.push(`■ 새로 올라온 작품 ${fresh.length}개`);
+    fresh.slice(0, 8).forEach((p, i) => {
+      lines.push(`${i + 1}. ${p.title} (@${p.builder})`, `   ${p.story}`);
+      const how = [arr(p.ai_tools).join(", "), p.build_time].filter(Boolean).join(", ");
+      if (how) lines.push(`   만든 방법: ${how}`);
+      lines.push(`   ${link(p)}`);
+    });
+    lines.push("");
+  }
+  const waiting = items.filter((p) => p.ask && !p.comments).slice(0, 3);
+  if (waiting.length) {
+    lines.push("■ 첫 후기를 기다리는 작품");
+    waiting.forEach((p) => lines.push(`${p.title}: "${p.ask}"`, `   ${link(p)}`));
+    lines.push("");
+  }
+  const live = challenges.find((c) => now >= new Date(c.starts_at) && now <= new Date(c.ends_at));
+  if (live) {
+    const n = items.filter((p) => p.challenge_id === live.id).length;
+    lines.push(`■ ${live.label}: ${live.title}`, `${dday(live.ends_at)}, 지금까지 참가작 ${n}개`, `${origin}/?challenge=${live.slug}`, "");
+  }
+  if (lines.length <= 2) lines.push("이번 주는 조용했어요. 주말에 만든 작은 도구를 올려주세요.", "");
+  lines.push("AI로 만든 작품, 어떻게 만들었는지까지 자랑해 주세요.", origin);
+  return lines.join("\n");
+}
+
+function Digest({ items, stages, challenges }) {
+  const [copied, setCopied] = useState("");
+  const text = useMemo(() => buildDigest({ items, stages, challenges, origin: window.location.origin }), [items, stages, challenges]);
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <textarea readOnly value={text} style={{ ...S.in, minHeight: 220, fontSize: 13.5, lineHeight: 1.6 }} aria-label="이번 주 소식 문구" />
+      <div style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center" }}>
+        <button className="cta" style={S.cta} onClick={() => copyText(text, setCopied, "digest")}>{copied === "digest" ? "복사됨" : "문구 복사"}</button>
+        <span style={S.note}>지난 7일 데이터로 만든 초안이에요. 카톡 채널이나 커뮤니티에 붙여넣기 전에 다듬어 주세요.</span>
+      </div>
     </div>
   );
 }
@@ -1921,7 +1993,7 @@ function ChallengeForm({ onAdd }) {
 // ── 관리자 콘솔 ─────────────────────────────────────────────
 // 더 이상 하드코딩 비밀번호가 없습니다. 권한은 서버의 profiles.role 로만 결정됩니다.
 // 실제 삭제 보호는 반드시 Supabase RLS 정책으로 서버에서 한 번 더 막아야 합니다(문서 참고).
-function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onDeleteComment, stats, users, onDeleteUser, cats, onAddCat, onDeleteCat, onPickFeatured, challenges = [], onAddChallenge, onDeleteChallenge }) {
+function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onDeleteComment, stats, users, onDeleteUser, cats, onAddCat, onDeleteCat, onPickFeatured, challenges = [], onAddChallenge, onDeleteChallenge, stages = [] }) {
   const [confirmId, setConfirmId] = useState(null);
   const [newCat, setNewCat] = useState("");
   const [featSel, setFeatSel] = useState("");
@@ -1996,6 +2068,10 @@ function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onD
         </button>
       </div>
       <p style={S.note}>매주 월요일에 한 작품을 골라 지정하세요. 홈 최상단 히어로로 노출되고, 지정할 때마다 "제N회"로 무대 기록에 남습니다(쿼리08 필요).</p>
+
+      {/* ── 이번 주 소식 ── */}
+      <h2 style={S.secTitle}>이번 주 소식 만들기</h2>
+      <Digest items={items} stages={stages} challenges={challenges} />
 
       {/* ── 월간 챌린지 ── */}
       <h2 style={S.secTitle}>월간 챌린지 ({challenges.length})</h2>
@@ -2135,7 +2211,8 @@ const C = {
   line: "#E7E2DB", lineStrong: "#D9D2C7",
   accent: "#647E93",        // 포커스 링·틴트 등 장식 전용 슬레이트 블루 (텍스트엔 accentDark — AA)
   accentDark: "#56728A",    // 버튼 배경·링크 텍스트 (흰 글씨 대비 AA 확보)
-  accentTint: "#DBE0E5",    // 히어로 하이라이트 밑줄
+  accentTint: "#DBE0E5",
+  accentDeep: "#47617A",    // 연한 블루 면(#EEF1F4) 위 작은 글씨용 (AA 5.7:1)    // 히어로 하이라이트 밑줄
   danger: "#B3402E",        // 오류 전용 웜 테라코타 (#FDFCFA 위 AA) — 포커스 색과 구분
   chip: "#F2EFE9",
 };
@@ -2265,12 +2342,13 @@ input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webki
 `;
 
 const S = {
-  headChal: { background: "#EEF1F4", borderColor: C.accentTint, color: C.accentDark },
+  confirmBox: { marginTop: 12, padding: "12px 14px", borderRadius: 10, border: "1px solid #E8C9C0", background: "#FBF1EE" },
+  headChal: { background: "#EEF1F4", borderColor: C.accentTint, color: C.accentDeep },
   featLabelRow: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 10 },
   featArchive: { background: "none", border: "none", padding: "6px 0", fontSize: 13, color: C.accentDark, fontWeight: 500, cursor: "pointer" },
   chalBanner: { border: `1px solid ${C.accentTint}`, background: "#EEF1F4", borderRadius: 16, padding: "18px 20px", margin: "0 0 28px" },
   chalTop: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" },
-  chalLabel: { display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600, color: C.accentDark },
+  chalLabel: { display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600, color: C.accentDeep },
   chalDday: { fontSize: 12.5, color: C.sub, fontVariantNumeric: "tabular-nums" },
   chalTitle: { fontSize: 21, fontWeight: 600, letterSpacing: "-.02em", margin: "8px 0 0", color: C.ink },
   chalTheme: { fontSize: 14, color: C.sub, lineHeight: 1.6, margin: "6px 0 0", maxWidth: "62ch" },
@@ -2326,13 +2404,13 @@ const S = {
   promptHead: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, color: C.muted, gap: 8 },
   promptText: { margin: "6px 0 0", fontSize: 14, lineHeight: 1.6, color: C.ink, whiteSpace: "pre-line" },
   miniBtn: { background: "none", border: "none", color: C.accentDark, fontSize: 12.5, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, padding: "6px 4px", margin: "-6px -4px" },
-  stackLine: { fontSize: 12.5, color: C.muted, margin: "10px 0 0" },
+  stackLine: { fontSize: 12.5, color: C.sub, margin: "10px 0 0" },
   makingWrap: { margin: "28px 0 8px" },
   makingH: { fontSize: 19, fontWeight: 600, letterSpacing: "-.02em", margin: "0 0 4px", color: C.ink },
   qText: { fontSize: 13.5, fontWeight: 600, color: C.accentDark, margin: "16px 0 4px" },
   aText: { fontSize: 15.5, lineHeight: 1.7, color: C.ink, margin: 0, whiteSpace: "pre-line", maxWidth: "68ch" },
   askBox: { background: "#EEF1F4", border: `1px solid ${C.accentTint}`, borderRadius: 14, padding: "14px 16px", margin: "28px 0 0" },
-  askLabel: { fontSize: 12, fontWeight: 600, color: C.accentDark },
+  askLabel: { fontSize: 12, fontWeight: 600, color: C.accentDeep },
   askText: { margin: "4px 0 0", fontSize: 16, fontWeight: 600, letterSpacing: "-.01em", color: C.ink, lineHeight: 1.5 },
   kindRow: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 },
   kindChip: { background: C.paper, borderWidth: 1, borderStyle: "solid", borderColor: C.line, padding: "6px 11px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: C.sub, minHeight: 34 },
