@@ -4,7 +4,7 @@ import * as db from "./lib/db";
 import { LegalModal } from "./legal.jsx";
 import {
   Heart, ChatCircle, Play, BookmarkSimple, Bell, GithubLogo, LinkSimple,
-  Check, LockKey, Prohibit, Users, Package, X,
+  Check, LockKey, Prohibit, Users, Package, X, MagnifyingGlass, ArrowSquareOut,
 } from "@phosphor-icons/react";
 
 // ============================================================
@@ -20,6 +20,8 @@ import {
 
 // 카테고리는 이제 관리자가 편집 가능 → DB에서 불러옴. 이건 기본값(폴백).
 const DEFAULT_CATS = ["웹앱", "모바일", "자동화/봇", "크롬확장", "AI도구", "기타"];
+// 폰에서 하단 고정 "작품 자랑하기"를 띄우는 화면 (상세는 자체 데모 바, 폼 화면엔 불필요)
+const SHARE_BAR_VIEWS = ["feed", "saved", "mine"];
 const STACKS = ["React", "Next.js", "Python", "n8n", "LangGraph", "Supabase", "Flutter", "TypeScript"];
 
 function useIsMobile(bp = 720) {
@@ -96,9 +98,16 @@ export default function App() {
   const [unread, setUnread] = useState(0);   // 안 읽은 알림 수
   const [notis, setNotis] = useState([]);    // 알림 목록
   const [legalDoc, setLegalDoc] = useState(null); // 'terms' | 'privacy' | null (약관 모달)
-  const isMobile = useIsMobile();
+  const isMobile = useIsMobile(880); // Detail 2단 그리드 — 본문 칼럼이 340px 사이드바에 짓눌리지 않는 지점부터
+  const isPhone = useIsMobile(560);  // 폰: 헤더 CTA 대신 엄지 닿는 하단 고정 버튼
 
-  const flash = (t) => { setToast(t); setTimeout(() => setToast(""), 2800); };
+  // 연속 호출 시 이전 타이머가 새 토스트를 조기 종료시키지 않게 타이머를 관리
+  const toastTimer = useRef();
+  const flash = (t, kind) => {
+    clearTimeout(toastTimer.current);
+    setToast({ text: t, error: kind === "error" });
+    toastTimer.current = setTimeout(() => setToast(""), 2800);
+  };
 
   // ── URL ↔ 화면 상태 동기화 ──────────────────────────────
   // 탭·상세가 주소에 남아 딥링크 공유와 브라우저 뒤로가기가 동작한다.
@@ -150,7 +159,7 @@ export default function App() {
         setItems(rows);
         applyLocation(rows);
       })
-      .catch(() => { if (active) flash("작품을 불러오지 못했습니다. (테이블이 생성됐는지 확인)"); });
+      .catch(() => { if (active) flash("작품을 불러오지 못했습니다. (테이블이 생성됐는지 확인)", "error"); });
     db.fetchCategories().then((cs) => { if (active && cs.length) setCats(cs); }).catch(() => {});
     return () => { active = false; };
   }, []);
@@ -173,6 +182,7 @@ export default function App() {
   const openDetail = (p) => {
     setSel(p);
     setView("detail");
+    window.scrollTo(0, 0); // 피드에서 내려간 스크롤 위치 그대로 열리면 제목·뒤로가기가 화면 밖에 있다
     db.fetchComments(p.id)
       .then((cs) => setComments((prev) => ({ ...prev, [p.id]: cs })))
       .catch(() => {});
@@ -197,7 +207,7 @@ export default function App() {
       const rows = await db.fetchProjects();
       setItems(rows);
       flash("이번 주의 무대를 지정했습니다 🎪");
-    } catch { flash("지정 실패: schema_growth.sql(쿼리06) 실행 여부를 확인하세요"); }
+    } catch { flash("지정 실패: schema_growth.sql(쿼리06) 실행 여부를 확인하세요", "error"); }
   };
 
   // 로그인 안 되어 있으면 인증 화면으로 보내고, 로그인 후 원래 하려던 곳으로 복귀
@@ -212,7 +222,7 @@ export default function App() {
   // 관리자 전용: 작품 삭제 (UI 게이트 + 서버 RLS 정책으로 이중 보호)
   const deleteItem = async (id) => {
     try { await db.deleteProject(id); }
-    catch { flash("삭제에 실패했습니다 (권한 확인)"); return; }
+    catch { flash("삭제에 실패했습니다 (권한 확인)", "error"); return; }
     setItems((it) => it.filter((p) => p.id !== id));
     setComments((cs) => { const n = { ...cs }; delete n[id]; return n; });
     flash("작품을 삭제했습니다");
@@ -220,7 +230,7 @@ export default function App() {
   // 관리자 전용: 댓글 삭제
   const deleteComment = async (itemId, cmtId) => {
     try { await db.deleteComment(itemId, cmtId); }
-    catch { flash("삭제에 실패했습니다 (권한 확인)"); return; }
+    catch { flash("삭제에 실패했습니다 (권한 확인)", "error"); return; }
     setComments((cs) => ({ ...cs, [itemId]: (cs[itemId] || []).filter((c) => c.id !== cmtId) }));
     setAdminComments((cs) => cs.filter((c) => c.id !== cmtId));
     setItems((it) => it.map((p) => p.id === itemId ? { ...p, comments: Math.max(0, p.comments - 1) } : p));
@@ -243,8 +253,8 @@ export default function App() {
     catch (e) {
       const m = String(e?.message || "");
       if (/Function not found|not found|Failed to fetch|non-2xx/i.test(m))
-        flash("사용자 삭제 함수가 아직 배포되지 않았습니다 (ADMIN_SETUP.md 참고)");
-      else flash("사용자 삭제 실패: " + (m || "권한 확인"));
+        flash("사용자 삭제 함수가 아직 배포되지 않았습니다 (ADMIN_SETUP.md 참고)", "error");
+      else flash("사용자 삭제 실패: " + (m || "권한 확인"), "error");
       return;
     }
     setUsers((us) => us.filter((u) => u.id !== id));
@@ -270,7 +280,7 @@ export default function App() {
     db.toggleLike(id, user.id, on).catch(() => {
       setItems((it) => it.map((p) => p.id === id ? { ...p, likes: p.likes + (on ? 1 : -1) } : p));
       setLiked((lk) => { const n = { ...lk }; if (on) n[id] = true; else delete n[id]; return n; });
-      flash("좋아요 처리에 실패했습니다");
+      flash("좋아요 처리에 실패했습니다", "error");
     });
   };
 
@@ -281,7 +291,7 @@ export default function App() {
     setSaved((s) => { const n = { ...s }; if (on) delete n[id]; else n[id] = true; return n; });
     db.toggleBookmark(id, user.id, on).catch(() => {
       setSaved((s) => { const n = { ...s }; if (on) n[id] = true; else delete n[id]; return n; });
-      flash("보관 처리에 실패했습니다");
+      flash("보관 처리에 실패했습니다", "error");
     });
     flash(on ? "보관함에서 뺐어요" : "보관함에 담았어요");
   };
@@ -291,11 +301,11 @@ export default function App() {
     const n = name.trim();
     if (!n || cats.includes(n)) return;
     try { await db.addCategory(n); setCats((c) => [...c, n]); flash("카테고리를 추가했어요"); }
-    catch { flash("카테고리 추가 실패 (권한 확인)"); }
+    catch { flash("카테고리 추가 실패 (권한 확인)", "error"); }
   };
   const deleteCat = async (name) => {
     try { await db.deleteCategory(name); setCats((c) => c.filter((x) => x !== name)); flash("카테고리를 삭제했어요"); }
-    catch { flash("카테고리 삭제 실패 (권한 확인)"); }
+    catch { flash("카테고리 삭제 실패 (권한 확인)", "error"); }
   };
 
   const addComment = async (id, text) => {
@@ -304,7 +314,7 @@ export default function App() {
       const row = await db.addComment(id, user.id, username, text);
       setComments((cs) => ({ ...cs, [id]: [...(cs[id] || []), row] }));
       setItems((it) => it.map((p) => p.id === id ? { ...p, comments: p.comments + 1 } : p));
-    } catch { flash("댓글 등록에 실패했습니다"); }
+    } catch { flash("댓글 등록에 실패했습니다", "error"); }
   };
 
   // 데모/깃허브 버튼 클릭 측정 — 화면 카운트를 먼저 올리고 서버에 기록
@@ -321,10 +331,9 @@ export default function App() {
   };
 
   return (
-    <div style={S.app}>
+    <div style={{ ...S.app, ...(isPhone && (SHARE_BAR_VIEWS.includes(view) || view === "detail") ? { paddingBottom: 84 } : {}) }}>
       <style>{CSS}</style>
       <a href="#main" className="skip-link">본문으로 건너뛰기</a>
-      <div style={S.grain} />
       {isMock && <MockBanner />}
       <Header
         view={view} setView={setView} savedCount={Object.keys(saved).length}
@@ -344,15 +353,16 @@ export default function App() {
               || [...items].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))[0]
             } />
         )}
-        {view === "noti" && <Noti list={notis} onOpen={(pid) => { const p = items.find((x) => x.id === pid); if (p) openDetail(p); }} />}
+        {view === "noti" && <Noti list={notis} onBrowse={() => setView("feed")} onOpen={(pid) => { const p = items.find((x) => x.id === pid); if (p) openDetail(p); }} />}
         {view === "saved" && (
-          <Bookmarks list={items.filter((p) => saved[p.id])} onOpen={openDetail}
+          <Bookmarks list={items.filter((p) => saved[p.id])} onOpen={openDetail} onBrowse={() => setView("feed")}
             onLike={like} liked={liked} onSave={toggleSave} saved={saved} />
         )}
         {view === "detail" && sel && (
           <Detail p={items.find((x) => x.id === sel.id) || sel} onBack={() => setView("feed")}
             onLike={like} liked={liked} comments={comments[sel.id] || []} onComment={addComment}
             onTrack={trackClick} isMobile={isMobile} canWrite={!!user}
+            isOwner={!!user && (items.find((x) => x.id === sel.id) || sel).builder === username}
             onSave={toggleSave} isSaved={!!saved[sel.id]} />
         )}
         {view === "auth" && (
@@ -365,10 +375,10 @@ export default function App() {
               const row = await db.insertProject({ ...proj, hue: (proj.title.length * 37) % 360 }, user.id);
               setItems((ps) => [row, ...ps]);
               flash("작품이 피드에 공개됐습니다 🎉"); setView("feed");
-            } catch { flash("작품 공개에 실패했습니다"); }
+            } catch { flash("작품 공개에 실패했습니다", "error"); }
           }} />
         )}
-        {view === "mine" && <Mine items={items} username={username} />}
+        {view === "mine" && <Mine items={items} username={username} onShare={() => requireAuth("share") && setView("share")} />}
         {view === "admin" && (
           <Admin isAdmin={isAdmin} user={user} onGoLogin={() => { setAuthNext("admin"); setView("auth"); }}
             items={items} allComments={adminComments} onDeleteItem={deleteItem} onDeleteComment={deleteComment}
@@ -376,8 +386,19 @@ export default function App() {
             cats={cats} onAddCat={addCat} onDeleteCat={deleteCat} onPickFeatured={pickFeatured} />
         )}
       </main>
+      {isPhone && SHARE_BAR_VIEWS.includes(view) && (
+        <div style={S.bottomBar}>
+          <button onClick={() => requireAuth("share") && setView("share")} style={S.bottomCta} className="cta">
+            + 작품 자랑하기
+          </button>
+        </div>
+      )}
       <div role="status" aria-live="polite">
-        {toast && <div style={S.toast} className="toast-in">{toast}</div>}
+        {toast && (
+          <div style={{ ...S.toast, ...(toast.error ? S.toastError : {}),
+            ...(isPhone && (SHARE_BAR_VIEWS.includes(view) || view === "detail") ? { bottom: "calc(92px + env(safe-area-inset-bottom))" } : {}) }}
+            className="toast-in">{toast.text}</div>
+        )}
       </div>
       {legalDoc && <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />}
       <footer style={S.footer}>
@@ -404,8 +425,9 @@ function MockBanner() {
 }
 
 function Header({ view, setView, savedCount, user, username, isAdmin, onShare, onLogout, onLogin, onBell, unread }) {
+  const compact = useIsMobile(560); // 좁은 화면에선 라벨을 줄여 헤더 넘침 방지
   const Tab = ({ id, label, badge }) => (
-    <button onClick={() => setView(id)} className="tab"
+    <button onClick={() => setView(id)} className="tab" aria-current={view === id ? "page" : undefined}
       style={{ ...S.tab, ...(view === id ? S.tabActive : {}) }}>
       {label}{badge ? <span style={S.badge}>{badge}</span> : null}
     </button>
@@ -416,25 +438,25 @@ function Header({ view, setView, savedCount, user, username, isAdmin, onShare, o
         <a href="/" style={S.brand} onClick={(e) => { e.preventDefault(); setView("feed"); }}>
           <span style={S.brandMark} aria-hidden="true">◧</span>
           <span style={S.brandName}>바이브스테이지</span>
-          <span style={S.brandSub}>/ stage</span>
+          <span style={S.brandSub} className="brand-sub">/ stage</span>
         </a>
         <div style={S.headerRight}>
           {user ? (
             <>
               <span style={S.userChip}>
-                <span style={S.userName}>@{username}</span>{isAdmin && <span style={S.adminTag}>관리자</span>}
+                <span style={{ ...S.userName, maxWidth: compact ? 72 : 140 }}>@{username}</span>{isAdmin && <span style={S.adminTag}>관리자</span>}
               </span>
               <button onClick={onBell} style={S.bellBtn} className="chip"
                 aria-label={unread > 0 ? `알림, 안 읽음 ${unread}개` : "알림"}>
                 <Bell size={16} aria-hidden="true" />{unread > 0 && <span style={S.bellBadge} aria-hidden="true">{unread > 9 ? "9+" : unread}</span>}
               </button>
               <button onClick={onLogout} style={S.ghostBtn} className="chip">로그아웃</button>
-              <button onClick={onShare} style={S.cta} className="cta glow">+ 작품 자랑하기</button>
+              {!compact && <button onClick={onShare} style={S.cta} className="cta">+ 작품 자랑하기</button>}
             </>
           ) : (
             <>
-              <button onClick={onLogin} style={S.ghostBtn} className="chip">로그인 / 회원가입</button>
-              <button onClick={onShare} style={S.cta} className="cta glow">+ 작품 자랑하기</button>
+              <button onClick={onLogin} style={S.ghostBtn} className="chip">{compact ? "로그인" : "로그인 / 회원가입"}</button>
+              {!compact && <button onClick={onShare} style={S.cta} className="cta">+ 작품 자랑하기</button>}
             </>
           )}
         </div>
@@ -532,9 +554,9 @@ function Auth({ onDone, onCancel, onOpenLegal }) {
       <div style={S.authDots} aria-hidden="true" />
       <div style={S.authWrap} className="rise">
       <div style={S.authTabs} className="rise-1">
-        <button onClick={() => switchMode("signup")}
+        <button onClick={() => switchMode("signup")} aria-pressed={mode === "signup"}
           style={{ ...S.authTab, ...(mode === "signup" ? S.authTabOn : {}) }}>회원가입</button>
-        <button onClick={() => switchMode("login")}
+        <button onClick={() => switchMode("login")} aria-pressed={mode === "login"}
           style={{ ...S.authTab, ...(mode === "login" ? S.authTabOn : {}) }}>로그인</button>
       </div>
 
@@ -547,26 +569,29 @@ function Auth({ onDone, onCancel, onOpenLegal }) {
 
       <div className="rise-3">
         <Field label="이메일">
-          <input style={{ ...S.in, borderColor: email && !emailOk ? C.accent : undefined }}
+          <input style={{ ...S.in, borderColor: email && !emailOk ? C.danger : undefined }}
             type="email" autoComplete="email" inputMode="email" spellCheck={false} value={email}
+            aria-invalid={email && !emailOk ? true : undefined} aria-describedby={email && !emailOk ? "email-err" : undefined}
             onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-          {email && !emailOk && <span style={S.errText}>올바른 이메일 형식이 아닙니다.</span>}
+          {email && !emailOk && <span id="email-err" style={S.errText}>올바른 이메일 형식이 아닙니다.</span>}
         </Field>
 
         {mode === "signup" && (
           <Field label="닉네임 (영문/숫자/_ , 3~20자)">
-            <input style={{ ...S.in, borderColor: username && !usernameOk ? C.accent : undefined }}
+            <input style={{ ...S.in, borderColor: username && !usernameOk ? C.danger : undefined }}
               autoComplete="username" spellCheck={false} autoCapitalize="none"
+              aria-invalid={username && !usernameOk ? true : undefined} aria-describedby={username && !usernameOk ? "username-err" : undefined}
               value={username} onChange={(e) => setUsername(e.target.value)} placeholder="indiebuilder" />
-            {username && !usernameOk && <span style={S.errText}>영문/숫자/밑줄(_)만, 3~20자로 입력해주세요.</span>}
+            {username && !usernameOk && <span id="username-err" style={S.errText}>영문/숫자/밑줄(_)만, 3~20자로 입력해주세요.</span>}
           </Field>
         )}
 
         <Field label="비밀번호 (8자 이상)">
           <div style={S.pwWrap}>
-            <input style={{ ...S.in, paddingRight: 64, borderColor: pw && !pwOk ? C.accent : undefined }}
+            <input style={{ ...S.in, paddingRight: 64, borderColor: pw && !pwOk ? C.danger : undefined }}
               type={showPw ? "text" : "password"}
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
+              aria-invalid={pw && !pwOk ? true : undefined} aria-describedby={pw && !pwOk ? "pw-err" : undefined}
               value={pw} onChange={(e) => setPw(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && valid && submit()}
               placeholder="••••••••" />
@@ -579,20 +604,21 @@ function Auth({ onDone, onCancel, onOpenLegal }) {
               {[0, 1, 2, 3].map((i) => (
                 <span key={i} style={{ ...S.pwMeterSeg, background: i < pwScore ? pwScoreColor(pwScore) : C.line }} />
               ))}
-              <span style={{ ...S.pwMeterLabel, color: pwScoreColor(pwScore) }}>{pwScoreText(pwScore)}</span>
+              <span style={S.pwMeterLabel}>{pwScoreText(pwScore)}</span>
             </div>
           )}
-          {pw && !pwOk && <span style={S.errText}>비밀번호는 8자 이상이어야 합니다.</span>}
+          {pw && !pwOk && <span id="pw-err" style={S.errText}>비밀번호는 8자 이상이어야 합니다.</span>}
         </Field>
 
         {mode === "signup" && (
           <Field label="비밀번호 확인">
-            <input style={{ ...S.in, borderColor: pw2 && pw !== pw2 ? C.accent : undefined }}
+            <input style={{ ...S.in, borderColor: pw2 && pw !== pw2 ? C.danger : undefined }}
               type={showPw ? "text" : "password"} autoComplete="new-password" value={pw2}
+              aria-invalid={pw2 && pw !== pw2 ? true : undefined} aria-describedby={pw2 && pw !== pw2 ? "pw2-err" : undefined}
               onChange={(e) => setPw2(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && valid && submit()}
               placeholder="••••••••" />
-            {pw2 && pw !== pw2 && <span style={S.errText}>비밀번호가 일치하지 않습니다.</span>}
+            {pw2 && pw !== pw2 && <span id="pw2-err" style={S.errText}>비밀번호가 일치하지 않습니다.</span>}
           </Field>
         )}
 
@@ -624,7 +650,7 @@ function Auth({ onDone, onCancel, onOpenLegal }) {
         {info && <div style={S.authInfo} role="status">{info}</div>}
 
         <button disabled={!valid || busy} onClick={submit}
-          style={{ ...S.cta, width: "100%", marginTop: 8, opacity: (valid && !busy) ? 1 : 0.45 }} className="cta glow">
+          style={{ ...S.cta, width: "100%", marginTop: 8, opacity: (valid && !busy) ? 1 : 0.45 }} className="cta">
           {busy ? "처리 중…" : (mode === "signup" ? "가입하기" : "로그인")}
         </button>
 
@@ -665,13 +691,18 @@ function timeAgo(iso) {
   return new Date(iso).toLocaleDateString("ko-KR");
 }
 
-function Noti({ list, onOpen }) {
+function Noti({ list, onOpen, onBrowse }) {
   return (
     <div style={S.formWrap} className="rise">
       <h1 style={S.formH1} className="rise-1">알림</h1>
       <p style={S.formSub} className="rise-2">내 작품에 달린 반응이 여기에 모여요.</p>
       {list.length === 0 ? (
-        <p style={S.empty}>아직 알림이 없습니다. 작품을 무대에 올리면 반응이 도착해요.</p>
+        <div style={S.empty}>
+          아직 알림이 없습니다. 작품을 무대에 올리면 반응이 도착해요.
+          <div style={{ marginTop: 14 }}>
+            <button className="chip" style={S.catChip} onClick={onBrowse}>쇼케이스 둘러보기</button>
+          </div>
+        </div>
       ) : list.map((n) => (
         <a key={n.id} href={n.project_id ? `/?p=${n.project_id}` : "/"}
           style={{ ...S.notiRow, color: "inherit", textDecoration: "none", ...(n.is_read ? {} : S.notiUnread) }}
@@ -683,7 +714,11 @@ function Noti({ list, onOpen }) {
               {n.type === "like" ? " 좋아요를 눌렀어요" : " 댓글을 남겼어요"}
             </div>
             {n.comment_text && <div style={S.notiComment}>“{n.comment_text}”</div>}
-            <div style={S.notiTime}>{timeAgo(n.created_at)}</div>
+            <div style={S.notiTime}>
+              {!n.is_read && <span style={S.unreadDot} aria-hidden="true" />}
+              {!n.is_read && <span className="sr-only">안 읽은 알림 · </span>}
+              {timeAgo(n.created_at)}
+            </div>
           </div>
         </a>
       ))}
@@ -723,17 +758,22 @@ function Feed({ list, q, setQ, cat, setCat, cats, onOpen, onLike, liked, onSave,
   return (
     <div>
       <section style={S.hero} className="rise" >
-        <div style={S.heroGlow} />
         <h1 style={S.h1} className="rise-1">내가 만든 거,<br /><em style={S.em} className="hl-sweep">일단 자랑부터.</em></h1>
         <p style={S.heroP} className="rise-2">
           바이브 코딩 작품을 무대에 올리고, 서로 데모를 써보고, 오픈소스로 가져가세요. 전부 무료예요.
         </p>
         <div className="rise-3">
-          <input style={S.search} placeholder="검색: 자동화, 대시보드, n8n…" aria-label="작품 검색"
-            value={q} onChange={(e) => setQ(e.target.value)} />
+          <div style={S.searchWrap}>
+            <MagnifyingGlass size={16} color={C.muted} style={S.searchIcon} aria-hidden="true" />
+            <input style={S.search} type="search" enterKeyHint="search" placeholder="검색: 자동화, 대시보드, n8n…" aria-label="작품 검색"
+              value={q} onChange={(e) => setQ(e.target.value)} />
+            {q && (
+              <button onClick={() => setQ("")} style={S.searchClear} className="chip" aria-label="검색어 지우기"><X size={13} /></button>
+            )}
+          </div>
           <div style={S.cats}>
             {chips.map((c) => (
-              <button key={c} onClick={() => setCat(c)} className="chip"
+              <button key={c} onClick={() => setCat(c)} className="chip" aria-pressed={cat === c}
                 style={{ ...S.catChip, ...(cat === c ? S.catChipActive : {}) }}>
                 {c}{c === "전체" && total > 0 ? ` ${total}` : ""}
               </button>
@@ -746,16 +786,17 @@ function Feed({ list, q, setQ, cat, setCat, cats, onOpen, onLike, liked, onSave,
         <section style={S.featWrap} className="rise-2">
           <div style={S.featLabel}>이번 주의 무대</div>
           <a href={`/?p=${featured.id}`} style={{ ...S.featCard, color: "inherit", textDecoration: "none" }}
-            className="card" onClick={(e) => { e.preventDefault(); onOpen(featured); }}>
+            className="card-dark" onClick={(e) => { e.preventDefault(); onOpen(featured); }}>
             <Spotlight />
-            <div style={{ ...S.featThumb, background: thumbGrad(featured.hue) }}>
-              {featured.thumb
-                ? <img src={featured.thumb} alt={featured.title} style={S.thumbImg} />
-                : <span style={{ fontSize: 44, color: "#D6CFC3" }} aria-hidden="true">◨</span>}
-            </div>
-            <div style={{ ...S.featBody, position: "relative", zIndex: 2 }}>
-              <div style={{ ...S.builderRow, ...S.featBuilderStage }}>@{featured.builder}</div>
-              <h2 style={{ ...S.featTitle, ...S.featTitleStage }}>{featured.title}</h2>
+            {/* 썸네일이 없으면 빈 틀 대신 무대 전체를 텍스트가 쓴다 — 조명 아래 제목이 주인공 */}
+            {featured.thumb && (
+              <div style={{ ...S.featThumb, background: thumbGrad(featured.hue) }}>
+                <img src={featured.thumb} alt={featured.title} style={S.thumbImg} />
+              </div>
+            )}
+            <div style={{ ...S.featBody, ...(featured.thumb ? {} : S.featBodyFull), position: "relative", zIndex: 2 }}>
+              <div style={{ ...S.builderRow, ...S.featBuilderStage }}>@{featured.builder} · {featured.cat}</div>
+              <h2 style={{ ...S.featTitle, ...S.featTitleStage, ...(featured.thumb ? {} : S.featTitleFull) }}>{featured.title}</h2>
               <p style={{ ...S.featDesc, ...S.featDescStage }}>{featured.story}</p>
               {featured.featured_note && (
                 <p style={{ ...S.featNote, ...S.featNoteStage }}>“{featured.featured_note}” <span style={{ ...S.featNoteBy, ...S.featNoteByStage }}>- 운영자 코멘트</span></p>
@@ -771,11 +812,21 @@ function Feed({ list, q, setQ, cat, setCat, cats, onOpen, onLike, liked, onSave,
       )}
 
       <section style={S.grid}>
-        {list.map((p, i) => (
+        {/* 무대에 오른 작품은 그리드에서 제외 — 같은 작품이 연달아 두 번 보이는 것 방지 */}
+        {list.filter((p) => !featured || p.id !== featured.id).map((p, i) => (
           <Card key={p.id} p={p} i={i} onOpen={onOpen} onLike={onLike} isLiked={!!liked[p.id]}
             onSave={onSave} isSaved={!!saved[p.id]} />
         ))}
-        {list.length === 0 && <p style={S.empty}>조건에 맞는 작품이 없습니다.</p>}
+        {list.length === 0 && (
+          <div style={{ ...S.empty, gridColumn: "1 / -1" }}>
+            조건에 맞는 작품이 없습니다.
+            {(q || cat !== "전체") && (
+              <div style={{ marginTop: 14 }}>
+                <button className="chip" style={S.catChip} onClick={() => { setQ(""); setCat("전체"); }}>검색·필터 초기화</button>
+              </div>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );
@@ -810,14 +861,14 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved }) {
   const doSave = (e) => { e.stopPropagation(); onSave(p.id); };
   return (
     <article ref={cardRef} onMouseMove={onMove} onMouseLeave={onLeave}
-      style={{ ...S.card, animationDelay: `${i * 70}ms`, position: "relative" }} className="card card-rise">
+      style={{ ...S.card, animationDelay: `${Math.min(i, 8) * 70}ms`, position: "relative" }} className="card card-rise">
       <div className="card-glow" />
       <a href={`/?p=${p.id}`} style={S.cardLink} onClick={(e) => { e.preventDefault(); onOpen(p); }}>
-        <div style={{ ...S.cardThumb, background: thumbGrad(p.hue) }}>
-          <div style={S.thumbSheen} className="sheen" />
+        <div style={{ ...S.cardThumb, background: p.thumb ? thumbGrad(p.hue) : coverGrad(p.hue) }}>
           {p.thumb && <img src={p.thumb} alt={p.title} style={S.thumbImg} loading="lazy" />}
           <span style={S.thumbCat}>{p.cat}</span>
-          {!p.thumb && <span style={{ ...S.thumbGlyph, color: "#D6CFC3" }} aria-hidden="true">◨</span>}
+          {/* 썸네일이 없으면 제목 포스터 — 작품마다 다른 색 무대 위에 제목이 조명을 받는다 */}
+          {!p.thumb && <span style={{ ...S.coverTitle, color: coverInk(p.hue) }} aria-hidden="true">{p.title}</span>}
           {p.github
             ? <span style={S.freeBadge}>오픈소스</span>
             : <span style={S.viewBadge}>구경용 공개</span>}
@@ -831,15 +882,15 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved }) {
       </a>
       <div style={S.cardFoot}>
         <div style={S.footLeft}>
-          <button className="reactBtn" aria-label={isLiked ? `좋아요 취소 (현재 ${p.likes}개)` : `좋아요 (현재 ${p.likes}개)`}
-            style={{ ...S.reactBtn, color: isLiked ? C.accent : C.sub, fontWeight: isLiked ? 700 : 600 }} onClick={doLike}>
+          <button className="reactBtn" aria-pressed={isLiked} aria-label={isLiked ? `좋아요 취소 (현재 ${p.likes}개)` : `좋아요 (현재 ${p.likes}개)`}
+            style={{ ...S.reactBtn, color: isLiked ? C.accentDark : C.sub, fontWeight: isLiked ? 700 : 600 }} onClick={doLike}>
             <span style={{ position: "relative", display: "inline-flex" }}>
               <Heart size={15} weight={isLiked ? "fill" : "regular"} />
               {burst && <span style={S.heartBurst} className="burst"><Heart size={15} weight="fill" /></span>}
             </span> {p.likes}
           </button>
-          <button className="reactBtn" title={isSaved ? "보관함에서 빼기" : "보관함에 담기"}
-            style={{ ...S.reactBtn, color: isSaved ? C.gold : C.sub, fontWeight: isSaved ? 700 : 600 }} onClick={doSave}>
+          <button className="reactBtn" aria-pressed={isSaved} aria-label={isSaved ? "보관함에서 빼기" : "보관함에 담기"} title={isSaved ? "보관함에서 빼기" : "보관함에 담기"}
+            style={{ ...S.reactBtn, color: isSaved ? C.accentDark : C.sub, fontWeight: isSaved ? 700 : 600 }} onClick={doSave}>
             <BookmarkSimple size={15} weight={isSaved ? "fill" : "regular"} /> 보관
           </button>
         </div>
@@ -852,13 +903,18 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved }) {
   );
 }
 
-function Bookmarks({ list, onOpen, onLike, liked, onSave, saved }) {
+function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse }) {
   return (
     <div className="rise">
       <h1 style={S.formH1} className="rise-1">보관함</h1>
       <p style={S.formSub} className="rise-2">나중에 써볼 작품을 담아두는 곳. 카드의 보관 버튼으로 추가할 수 있어요.</p>
       {list.length === 0 ? (
-        <p style={S.empty}>아직 보관한 작품이 없어요. 쇼케이스에서 마음에 드는 작품을 보관해보세요.</p>
+        <div style={S.empty}>
+          아직 보관한 작품이 없어요. 쇼케이스에서 마음에 드는 작품을 보관해보세요.
+          <div style={{ marginTop: 14 }}>
+            <button className="chip" style={S.catChip} onClick={onBrowse}>쇼케이스 둘러보기</button>
+          </div>
+        </div>
       ) : (
         <section style={S.grid}>
           {list.map((p, i) => (
@@ -871,8 +927,14 @@ function Bookmarks({ list, onOpen, onLike, liked, onSave, saved }) {
   );
 }
 
-function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved }) {
+function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved, isOwner }) {
   const isLiked = !!liked[p.id];
+  // 탭 제목·브라우저 기록에 작품 이름이 남도록
+  useEffect(() => {
+    const prev = document.title;
+    document.title = `${p.title} · 바이브스테이지`;
+    return () => { document.title = prev; };
+  }, [p.title]);
   const [showCmt, setShowCmt] = useState(false);
   const [draft, setDraft] = useState("");
   const [copied, setCopied] = useState("");
@@ -889,35 +951,50 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
     setDraft("");
   };
 
-  const gridStyle = isMobile
-    ? { display: "flex", flexDirection: "column", gap: 24 }
-    : S.detailGrid;
+  // 데스크톱: 본문(위·아래) | 사이드바 2단. 모바일: 소개 → 사이드바 정보 → 스택·댓글 순서로 한 줄.
+  // (예전엔 모바일에서 사이드바가 맨 위로 올라가 제목이 750px 아래에 묻혔다)
+  const gridStyle = isMobile ? S.detailStack : S.detailGrid;
   const asideStyle = isMobile
-    ? { ...S.buyBox, position: "static", top: "auto", order: -1 }
-    : S.buyBox;
+    ? { ...S.buyBox, position: "static", top: "auto", boxShadow: "none", order: 1, padding: 18 }
+    : { ...S.buyBox, gridColumn: 2, gridRow: "1 / span 2" };
+
+  const demoLink = (style, freePill) => (
+    <a href={p.demo} target="_blank" rel="noreferrer" style={style} className="cta"
+      onClick={() => onTrack(p, "demo")}>
+      <Play size={15} weight="fill" /> 라이브 데모 체험 <ArrowSquareOut size={14} aria-hidden="true" />
+      {freePill && <span style={S.freePill}>무료</span>}
+      <span className="sr-only">(새 탭에서 열림)</span>
+    </a>
+  );
+  const ghLink = (style, iconOnly) => (
+    <a href={p.github} target="_blank" rel="noreferrer" style={style} className="cta"
+      onClick={() => onTrack(p, "github")} aria-label={iconOnly ? "GitHub 소스 보기 (새 탭)" : undefined}>
+      <GithubLogo size={iconOnly ? 18 : 15} />{!iconOnly && <> GitHub 소스 보기 <span style={S.osPill}>오픈소스</span></>}
+    </a>
+  );
 
   return (
     <div style={S.detailWrap}>
       <button onClick={onBack} style={S.back} className="link">← 쇼케이스로</button>
       <div style={gridStyle}>
-        <div className="rise">
-          <div style={{ ...S.detailHero, background: thumbGrad(p.hue) }} className="rise-1">
-            <div style={S.thumbSheen} className="sheen" />
-            {p.thumb
-              ? <img src={p.thumb} alt={p.title} style={S.thumbImg} />
-              : <span style={{ ...S.thumbGlyphLg, color: "#D6CFC3" }}>◨</span>}
-          </div>
-          <div style={S.builderRow} className="rise-2">@{p.builder} 의 작품</div>
+        <div className="rise" style={isMobile ? undefined : { gridColumn: 1, gridRow: 1 }}>
+          {/* 썸네일이 있을 때만 히어로 — 없으면 카드 표지가 이미 그 역할을 했고, 빈 틀은 제목만 밀어낸다 */}
+          {p.thumb && (
+            <div style={{ ...S.detailHero, background: thumbGrad(p.hue) }} className="rise-1">
+              <img src={p.thumb} alt={p.title} style={S.thumbImg} />
+            </div>
+          )}
+          <div style={S.builderRow} className="rise-2">@{p.builder} 의 작품 · {p.cat}</div>
           <h1 style={S.detailTitle} className="rise-2">{p.title}</h1>
           <p style={S.detailDesc} className="rise-3">{p.story}</p>
           <div style={S.reactBar} className="rise-3">
-            <button className="reactBtnLg"
+            <button className="reactBtnLg" aria-pressed={isLiked}
               style={{ ...S.reactBtnLg, background: isLiked ? C.accentDark : C.paper, color: isLiked ? "#fff" : C.ink, borderColor: isLiked ? C.accentDark : C.line }}
               onClick={() => onLike(p.id)}>
               <Heart size={15} weight={isLiked ? "fill" : "regular"} /> 좋아요 {p.likes}
             </button>
             <button className="reactBtnLg" style={S.reactBtnLg} onClick={openComment}><ChatCircle size={15} /> 댓글 {p.comments}</button>
-            <button className="reactBtnLg"
+            <button className="reactBtnLg" aria-pressed={isSaved}
               style={{ ...S.reactBtnLg, background: isSaved ? C.accentDark : C.paper, color: isSaved ? "#fff" : C.ink, borderColor: isSaved ? C.accentDark : C.line }}
               onClick={() => onSave(p.id)}>
               <BookmarkSimple size={15} weight={isSaved ? "fill" : "regular"} /> {isSaved ? "보관됨" : "보관하기"}
@@ -927,6 +1004,9 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
               {copied === "link" ? <><Check size={15} /> 복사됨</> : <><LinkSimple size={15} /> 링크 공유</>}
             </button>
           </div>
+        </div>
+
+        <div style={isMobile ? { order: 2 } : { gridColumn: 1, gridRow: 2 }}>
           <h2 style={S.secTitle}>기술 스택</h2>
           <div style={S.tagRow}>{p.stacks.map((s) => <span key={s} style={S.tag}>{s}</span>)}</div>
 
@@ -936,7 +1016,7 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && submit()}
               placeholder={canWrite ? "댓글을 남겨보세요" : "댓글을 쓰려면 로그인하세요"} />
-            <button onClick={submit} style={{ ...S.cta, opacity: draft.trim() ? 1 : 0.45 }} className="cta">등록</button>
+            <button onClick={submit} disabled={!draft.trim()} style={{ ...S.cta, opacity: draft.trim() ? 1 : 0.45 }} className="cta">등록</button>
           </div>
           {comments.map((c) => (
             <div key={c.id} style={S.comment}><b>@{c.who}</b> {c.text}</div>
@@ -945,35 +1025,32 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
         </div>
 
         <aside style={asideStyle} className="rise-2">
-          <a href={p.demo} target="_blank" rel="noreferrer" style={S.demoBtn} className="cta"
-            onClick={() => onTrack(p, "demo")}>
-            <Play size={15} weight="fill" /> 라이브 데모 체험 <span style={S.freePill}>무료</span>
-          </a>
-          {p.github ? (
-            <a href={p.github} target="_blank" rel="noreferrer" style={S.ghBtn} className="cta"
-              onClick={() => onTrack(p, "github")}>
-              <GithubLogo size={15} /> GitHub 소스 보기 <span style={S.osPill}>오픈소스</span>
-            </a>
-          ) : (
+          {/* 모바일에선 데모·소스 버튼이 하단 고정 바로 내려간다 (엄지 닿는 곳) */}
+          {!isMobile && demoLink(S.demoBtn, true)}
+          {!isMobile && (p.github ? ghLink(S.ghBtn) : (
             <div style={S.noGh}>빌더가 아직 GitHub 링크를 공개하지 않았어요.</div>
-          )}
-          <div style={S.clickRow}>
+          ))}
+          <div style={{ ...S.clickRow, ...(isMobile ? { marginTop: 0, paddingTop: 0, borderTop: "none" } : {}) }}>
             <span style={S.clickStat}><Play size={12} /> 데모 체험 <b>{(p.demo_clicks || 0).toLocaleString("ko-KR")}</b>회</span>
             <span style={S.clickStat}><GithubLogo size={12} /> 소스 방문 <b>{(p.github_clicks || 0).toLocaleString("ko-KR")}</b>회</span>
           </div>
-          <div style={S.gateBox}>
-            <div style={S.gateLabel}>GitHub README에 배지 달기</div>
-            <div style={S.badgeBox}>
-              <img src="/badge.svg" alt="VibeStage에 전시 중" style={{ height: 24, display: "block" }} />
-              <p style={S.badgeHint}>내 저장소 README에 붙이면 방문자가 이 무대로 들어와요.</p>
-              <button className="chip" style={S.badgeCopy}
-                onClick={() => copyText(
-                  `[![VibeStage에 전시 중](${window.location.origin}/badge.svg)](${window.location.origin}/p/${p.id})`,
-                  setCopied, "badge")}>
-                {copied === "badge" ? "복사됨. README에 붙여넣으세요" : "마크다운 복사"}
-              </button>
+          {isMobile && !p.github && <div style={S.noGh}>빌더가 아직 GitHub 링크를 공개하지 않았어요.</div>}
+          {/* README 배지는 작품 주인의 도구 — 방문자에겐 소음이라 주인에게만 보인다 */}
+          {isOwner && (
+            <div style={S.gateBox}>
+              <div style={S.gateLabel}>GitHub README에 배지 달기</div>
+              <div style={S.badgeBox}>
+                <img src="/badge.svg" alt="VibeStage에 전시 중" style={{ height: 24, display: "block" }} />
+                <p style={S.badgeHint}>내 저장소 README에 붙이면 방문자가 이 무대로 들어와요.</p>
+                <button className="chip" style={S.badgeCopy}
+                  onClick={() => copyText(
+                    `[![VibeStage에 전시 중](${window.location.origin}/badge.svg)](${window.location.origin}/p/${p.id})`,
+                    setCopied, "badge")}>
+                  {copied === "badge" ? "복사됨. README에 붙여넣으세요" : "마크다운 복사"}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
           <div style={S.gateBox}>
             <div style={S.gateLabel}>이용 안내</div>
             <div style={S.noComm}>
@@ -983,6 +1060,12 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
           </div>
         </aside>
       </div>
+      {isMobile && (
+        <div style={S.bottomBar}>
+          {demoLink(S.bottomCta)}
+          {p.github && ghLink(S.bottomGh, true)}
+        </div>
+      )}
     </div>
   );
 }
@@ -1035,8 +1118,10 @@ function Share({ onSubmit, builder, cats }) {
         <Field label="카테고리"><select style={S.in} value={f.cat} onChange={(e) => set("cat", e.target.value)}>{cats.map((c) => <option key={c}>{c}</option>)}</select></Field>
         <Field label="메이킹 스토리 (왜, 어떻게 만들었나)"><textarea style={{ ...S.in, minHeight: 90 }} value={f.story} onChange={(e) => set("story", e.target.value)} placeholder="자랑 포인트, 만든 계기, 핵심 기능을 자유롭게 적어주세요." /></Field>
         <Field label="라이브 데모 URL (필수)">
-          <input style={{ ...S.in, borderColor: f.demo && !demoOk ? C.ink : undefined }} type="url" inputMode="url" spellCheck={false} value={f.demo} onChange={(e) => set("demo", e.target.value)} placeholder="https://…" />
-          {f.demo && !demoOk && <span style={S.errText}>올바른 URL 형식이 아닙니다.</span>}
+          <input style={{ ...S.in, borderColor: f.demo && !demoOk ? C.danger : undefined }} type="url" inputMode="url" spellCheck={false} value={f.demo}
+            aria-invalid={f.demo && !demoOk ? true : undefined} aria-describedby={f.demo && !demoOk ? "demo-err" : undefined}
+            onChange={(e) => set("demo", e.target.value)} placeholder="https://…" />
+          {f.demo && !demoOk && <span id="demo-err" style={S.errText}>올바른 URL 형식이 아닙니다.</span>}
         </Field>
         <Field label="GitHub 링크 (선택) - 남기면 '오픈소스' 배지가 붙어요">
           <input style={S.in} type="url" inputMode="url" spellCheck={false} value={f.github} onChange={(e) => set("github", e.target.value)} placeholder="https://github.com/username/repo" />
@@ -1065,7 +1150,7 @@ function Share({ onSubmit, builder, cats }) {
         </Field>
         <Field label="기술 스택">
           <div style={S.tagRow}>{STACKS.map((s) => (
-            <button key={s} onClick={() => toggleStack(s)} className="chip" style={{ ...S.catChip, ...(f.stacks.includes(s) ? S.catChipActive : {}) }}>{s}</button>
+            <button key={s} onClick={() => toggleStack(s)} className="chip" aria-pressed={f.stacks.includes(s)} style={{ ...S.catChip, ...(f.stacks.includes(s) ? S.catChipActive : {}) }}>{s}</button>
           ))}</div>
         </Field>
         <button disabled={!valid || thumbBusy} onClick={() => onSubmit({
@@ -1083,7 +1168,7 @@ function Field({ label, children }) {
   return <label style={S.field}><span style={S.fieldLabel}>{label}</span>{children}</label>;
 }
 
-function Mine({ items, username }) {
+function Mine({ items, username, onShare }) {
   const mine = items.filter((p) => p.builder === username);
   return (
     <div style={S.formWrap} className="rise">
@@ -1091,7 +1176,14 @@ function Mine({ items, username }) {
       <p style={S.formSub} className="rise-2">
         다른 회원들이 내 작품을 얼마나 써봤는지 확인하세요. 데모 체험·소스 방문이 실시간으로 집계됩니다.
       </p>
-      {mine.length === 0 ? <p style={S.empty}>아직 무대에 올린 작품이 없습니다. "작품 자랑하기"로 올려보세요.</p>
+      {mine.length === 0 ? (
+        <div style={S.empty}>
+          아직 무대에 올린 작품이 없습니다.
+          <div style={{ marginTop: 14 }}>
+            <button className="chip" style={S.catChip} onClick={onShare}>+ 작품 자랑하기</button>
+          </div>
+        </div>
+      )
         : mine.map((p) => (
           <div key={p.id} style={S.msgCard}>
             <div style={S.msgHead}>
@@ -1130,7 +1222,7 @@ function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onD
         <div style={S.adminLockBig} className="lock-pop"><LockKey size={44} color={C.sub} /></div>
         <h1 style={S.formH1}>관리자 전용</h1>
         <p style={S.formSub}>이 페이지는 관리자 계정만 접근할 수 있습니다. 먼저 로그인해주세요.</p>
-        <button onClick={onGoLogin} style={{ ...S.cta, width: "100%", marginTop: 8 }} className="cta glow">로그인하러 가기</button>
+        <button onClick={onGoLogin} style={{ ...S.cta, width: "100%", marginTop: 8 }} className="cta">로그인하러 가기</button>
       </div>
     );
   }
@@ -1205,7 +1297,7 @@ function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onD
         <input style={{ ...S.in, flex: 1 }} value={newCat} placeholder="새 카테고리 이름 (예: 게임)"
           onChange={(e) => setNewCat(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && newCat.trim()) { onAddCat(newCat); setNewCat(""); } }} />
-        <button onClick={() => { if (newCat.trim()) { onAddCat(newCat); setNewCat(""); } }}
+        <button onClick={() => { if (newCat.trim()) { onAddCat(newCat); setNewCat(""); } }} disabled={!newCat.trim()}
           style={{ ...S.cta, opacity: newCat.trim() ? 1 : 0.45 }} className="cta">추가</button>
       </div>
       <p style={S.note}>추가·삭제한 카테고리는 즉시 쇼케이스 필터와 작품 등록 화면에 반영됩니다.</p>
@@ -1299,8 +1391,12 @@ function StatCard({ label, value, icon, hint, wide }) {
   );
 }
 
-// 썸네일 플레이스홀더 — 파스텔 대신 웜 뉴트럴 (실제 스크린샷 넣기 전까지)
-const thumbGrad = () => "linear-gradient(165deg, #F8F5F0 0%, #EDE8E0 100%)";
+// 썸네일 플레이스홀더 — 작품별 hue를 저채도 웜 틴트로 (전부 똑같은 크림색 방지, 채도 ≤22%로 웜 무드 유지)
+const thumbGrad = (hue = 40) => `linear-gradient(165deg, hsl(${hue} 22% 96%) 0%, hsl(${hue} 18% 90%) 100%)`;
+// 썸네일 없는 작품의 제목 포스터 — 위에서 떨어지는 무대 조명 + 작품별 색. 웜 무드 안에서 서로 구분될 만큼만 채도를 올린다.
+const coverGrad = (hue = 40) =>
+  `radial-gradient(110% 85% at 50% -15%, hsl(${hue} 45% 97% / .95) 0%, transparent 62%), linear-gradient(170deg, hsl(${hue} 34% 89%) 0%, hsl(${hue} 30% 80%) 100%)`;
+const coverInk = (hue = 40) => `hsl(${hue} 34% 24%)`;
 
 // ============================================================
 //  스타일 — Warm & Intentional (Attio/Linear 무드 + 온기)
@@ -1310,10 +1406,11 @@ const C = {
   bg: "#FDFCFA", paper: "#FDFCFA", paperAlt: "#F7F4EF",
   ink: "#1C1917", sub: "#57534E", muted: "#78716C", // muted는 WCAG 4.5:1 충족(#FDFCFA 위 ≈4.8:1)
   line: "#E7E2DB", lineStrong: "#D9D2C7",
-  accent: "#647E93",        // 밑줄·포커스·틴트 등 장식용 슬레이트 블루
+  accent: "#647E93",        // 포커스 링·틴트 등 장식 전용 슬레이트 블루 (텍스트엔 accentDark — AA)
   accentDark: "#56728A",    // 버튼 배경·링크 텍스트 (흰 글씨 대비 AA 확보)
   accentTint: "#DBE0E5",    // 히어로 하이라이트 밑줄
-  chip: "#F2EFE9", gold: "#57534E",
+  danger: "#B3402E",        // 오류 전용 웜 테라코타 (#FDFCFA 위 AA) — 포커스 색과 구분
+  chip: "#F2EFE9",
 };
 // 거의 플랫 — 깊이는 웜 헤어라인이 만든다. 섀도는 hover에만 아주 옅게(웜 틴트).
 const SH = {
@@ -1325,7 +1422,7 @@ const SH = {
 
 const CSS = `
 /* Pretendard 폰트는 index.html에서 preconnect+link로 로드 (렌더 전 시작) */
-* { box-sizing: border-box; } body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+* { box-sizing: border-box; } body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; word-break: keep-all; overflow-wrap: break-word; }
 html { -webkit-tap-highlight-color: transparent; }
 button, a, input, select, textarea, [role="button"] { touch-action: manipulation; }
 
@@ -1334,18 +1431,25 @@ button, a, input, select, textarea, [role="button"] { touch-action: manipulation
 .rise-1 { animation-delay: .04s; } .rise-2 { animation-delay: .1s; } .rise-3 { animation-delay: .16s; }
 .card-rise { opacity:0; animation: rise .5s cubic-bezier(.2,.7,.2,1) forwards; }
 
-.card { cursor:pointer; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
-.card:hover { border-color: ${C.lineStrong}; box-shadow: ${SH.hover}; transform: perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(-2px); }
+.card { transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
 
 /* 21st.dev 스타일 마우스 추적 글로우 — 커서 위치(--mx,--my)에 슬레이트 블루 광원 */
 .card-glow { position:absolute; inset:0; opacity:0; transition:opacity .3s ease; pointer-events:none; z-index:3;
   background: radial-gradient(360px circle at var(--mx,50%) var(--my,50%), rgba(100,126,147,.13), transparent 65%); }
-.card:hover .card-glow { opacity:1; }
-.sheen { display:none; }
+/* hover 효과는 호버 가능한 기기에서만 — 터치 기기에서 탭 후 hover가 눌러붙는 것 방지 */
+@media (hover: hover) {
+  .card:hover { border-color: ${C.lineStrong}; box-shadow: ${SH.hover}; transform: perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(-2px); }
+  .card:hover .card-glow { opacity:1; }
+  .card-dark:hover { border-color: #4A453F; transform: translateY(-2px); }
+}
+/* 다크 무대 카드 — 라이트 카드의 hover(밝은 헤어라인·틸트)를 상속받지 않는 전용 클래스 */
+.card-dark { cursor:pointer; transition: border-color .18s ease, transform .18s ease; }
 
 .cta { transition: transform .15s ease, background .15s ease, border-color .15s ease, opacity .15s ease; }
 .cta:hover { transform: translateY(-1px); }
 .cta:active { transform: translateY(0); }
+.cta:disabled { cursor: default; }
+.cta:disabled:hover, .cta:disabled:active { transform: none; }
 
 .chip { transition: background .15s ease, border-color .15s ease, color .15s ease; }
 .reactBtn, .reactBtnLg { transition: color .15s ease, background .15s ease, border-color .15s ease; }
@@ -1363,14 +1467,10 @@ button, a, input, select, textarea, [role="button"] { touch-action: manipulation
 
 .backdrop-in { animation: bg .2s ease forwards; }
 @keyframes bg { from{opacity:0;} to{opacity:1;} }
-@keyframes spring { from{opacity:0; transform: translateY(12px);} to{opacity:1; transform:none;} }
-.modal-spring { animation: spring .28s cubic-bezier(.2,.8,.2,1) forwards; }
+@keyframes sheetUp { from{opacity:0; transform: translateY(12px);} to{opacity:1; transform:none;} }
+.modal-spring { animation: sheetUp .28s cubic-bezier(.2,.8,.2,1) forwards; }
 @keyframes lockPop { from{opacity:0; transform: scale(.9);} to{opacity:1; transform:none;} }
 .lock-pop { animation: lockPop .3s ease-out both; }
-.plan-card { transition: border-color .18s ease; cursor:pointer; }
-.plan-card:hover { border-color: ${C.lineStrong}; }
-.plan-hot:hover { border-color: ${C.ink}; }
-
 .toast-in { animation: toastUp .28s cubic-bezier(.2,.8,.2,1); }
 @keyframes toastUp { from{opacity:0; transform: translate(-50%,16px);} to{opacity:1; transform: translate(-50%,0);} }
 
@@ -1404,8 +1504,11 @@ button, a, input, select, textarea, [role="button"] { touch-action: manipulation
 }
 
 svg { vertical-align: -0.125em; }
-input,textarea,select { font-family:'Pretendard', -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif; }
+button,input,textarea,select { font-family:'Pretendard', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; }
 input:focus,textarea:focus,select:focus { outline:2px solid ${C.accent}; outline-offset:1px; }
+/* 브라우저 기본 placeholder 회색(#757575)은 웜 화이트 위에서 4.49:1 — 팔레트의 muted로 AA 확보 */
+input::placeholder, textarea::placeholder { color: ${C.muted}; opacity: 1; }
+::selection { background: ${C.accentTint}; color: ${C.ink}; }
 
 /* 키보드 사용자용 포커스 표시 — 마우스 클릭엔 안 뜨고 Tab 이동에만 뜬다 */
 button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
@@ -1419,16 +1522,24 @@ input[type="checkbox"]:focus-visible, input[type="file"]:focus-visible {
 @media (max-width: 640px) {
   main { padding-left: 18px !important; padding-right: 18px !important; }
   header { padding-left: 16px !important; padding-right: 16px !important; }
+  .brand-sub { display: none; }
+  /* iOS Safari는 16px 미만 입력 포커스 시 화면을 강제 확대한다 */
+  input, textarea, select { font-size: 16px !important; }
 }
+
+/* 검색 입력의 브라우저 기본 X 버튼 숨김 (자체 지우기 버튼 사용) */
+input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
+
+/* 스크린리더 전용 텍스트 */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 `;
 
 const S = {
-  app: { minHeight: "100vh", background: C.bg, color: C.ink, fontFamily: "'Pretendard', -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif", position: "relative" },
-  grain: { display: "none" },
+  app: { minHeight: "100vh", background: C.bg, color: C.ink, fontFamily: "'Pretendard', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif", position: "relative" },
   mockBanner: { position: "relative", zIndex: 30, background: C.paperAlt, borderBottom: `1px solid ${C.line}`, color: C.sub, fontSize: 12.5, lineHeight: 1.5, padding: "9px 18px", textAlign: "center" },
   mockCode: { background: C.paper, border: `1px solid ${C.line}`, padding: "1px 6px", borderRadius: 5, fontFamily: "ui-monospace, monospace", fontSize: 12 },
-  header: { display: "flex", flexDirection: "column", gap: 12, padding: "14px 24px", borderBottom: `1px solid ${C.line}`, background: "rgba(255,255,255,.8)", position: "sticky", top: 0, zIndex: 20 },
-  headerTop: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 },
+  header: { display: "flex", flexDirection: "column", gap: 12, padding: "14px 24px", borderBottom: `1px solid ${C.line}`, background: "rgba(253,252,250,.88)", position: "sticky", top: 0, zIndex: 20 },
+  headerTop: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", minWidth: 0 },
   headerRight: { display: "flex", alignItems: "center", gap: 8, flexShrink: 0 },
   userChip: { fontSize: 13, color: C.ink, fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" },
   userName: { maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
@@ -1446,24 +1557,25 @@ const S = {
   main: { maxWidth: 1200, margin: "0 auto", padding: "40px 32px 96px", position: "relative", zIndex: 2 },
 
   hero: { padding: "56px 0 44px", position: "relative" },
-  heroGlow: { display: "none" },
   h1: { fontWeight: 600, fontSize: "clamp(30px, 7vw, 48px)", lineHeight: 1.12, margin: 0, letterSpacing: "-.03em", position: "relative", color: C.ink },
   em: { fontStyle: "normal", color: C.ink, backgroundImage: `linear-gradient(to top, ${C.accentTint} 40%, transparent 40%)`, borderRadius: 6, padding: "0 4px", boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone" },
   heroP: { color: C.sub, fontSize: 16, maxWidth: 620, marginTop: 20, lineHeight: 1.6 },
-  search: { width: "100%", maxWidth: 520, padding: "12px 16px", fontSize: 15, border: `1px solid ${C.line}`, borderRadius: 10, background: C.paper, marginTop: 28, display: "block" },
+  searchWrap: { position: "relative", maxWidth: 520, marginTop: 28 },
+  searchIcon: { position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" },
+  search: { width: "100%", padding: "12px 44px 12px 40px", fontSize: 15, border: `1px solid ${C.line}`, borderRadius: 10, background: C.paper, display: "block" },
+  searchClear: { position: "absolute", right: 7, top: "50%", transform: "translateY(-50%)", width: 30, height: 30, display: "inline-flex", alignItems: "center", justifyContent: "center", background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 8, color: C.sub, cursor: "pointer", padding: 0 },
   cats: { display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" },
   catChip: { background: C.paper, border: `1px solid ${C.line}`, padding: "8px 14px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: C.sub, minHeight: 36 },
   catChipActive: { background: C.accentDark, color: "#fff", borderColor: C.accentDark },
 
-  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 24, marginTop: 20 },
+  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(300px,100%),1fr))", gap: 24, marginTop: 20 },
   card: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden", display: "flex", flexDirection: "column" },
   cardLink: { color: "inherit", textDecoration: "none", display: "flex", flexDirection: "column", flex: 1 },
   cardThumb: { height: 150, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", borderBottom: `1px solid ${C.line}` },
-  thumbSheen: { display: "none" },
   thumbCat: { position: "absolute", top: 12, left: 12, background: "rgba(255,255,255,.92)", border: `1px solid ${C.line}`, padding: "2px 9px", borderRadius: 6, fontSize: 11, fontWeight: 500, color: C.sub, backdropFilter: "blur(4px)" },
   commBadge: { position: "absolute", bottom: 12, right: 12, background: C.ink, color: "#fff", padding: "2px 9px", borderRadius: 6, fontSize: 11, fontWeight: 500 },
-  freeBadge: { position: "absolute", bottom: 12, right: 12, background: C.ink, color: "#fff", padding: "2px 9px", borderRadius: 6, fontSize: 11, fontWeight: 500 },
-  thumbGlyph: { fontSize: 40 }, thumbGlyphLg: { fontSize: 56 },
+  freeBadge: { position: "absolute", top: 12, right: 12, background: C.ink, color: "#fff", padding: "2px 9px", borderRadius: 6, fontSize: 11, fontWeight: 500 },
+  coverTitle: { position: "absolute", left: 18, right: 18, bottom: 16, fontSize: 23, fontWeight: 600, letterSpacing: "-.025em", lineHeight: 1.18, textWrap: "balance", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" },
   cardBody: { padding: "16px 18px", flex: 1 },
   builderRow: { fontSize: 12.5, color: C.sub, fontWeight: 500, marginBottom: 6 },
   cardTitle: { fontWeight: 500, fontSize: 18, letterSpacing: "-.01em", margin: "0 0 8px", color: C.ink },
@@ -1472,7 +1584,7 @@ const S = {
   tag: { background: C.paperAlt, border: `1px solid ${C.line}`, padding: "2px 8px", borderRadius: 6, fontSize: 11.5, color: C.sub },
   cardFoot: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 18px", borderTop: `1px solid ${C.line}` },
   footLeft: { display: "flex", alignItems: "center", gap: 12 },
-  reactBtn: { background: "none", border: "none", cursor: "pointer", fontSize: 14, color: C.sub, fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 5 },
+  reactBtn: { background: "none", border: "none", cursor: "pointer", fontSize: 14, color: C.sub, fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 5, padding: "10px 6px", margin: "-10px -6px" },
   heartBurst: { position: "absolute", left: "50%", top: "50%", color: C.ink, fontSize: 18, pointerEvents: "none" },
   meta: { fontSize: 13, color: C.muted, display: "inline-flex", alignItems: "center", gap: 10 },
   metaItem: { display: "inline-flex", alignItems: "center", gap: 4 },
@@ -1480,55 +1592,44 @@ const S = {
 
   detailWrap: { paddingTop: 4 },
   back: { background: "none", border: "none", color: C.sub, cursor: "pointer", fontSize: 14, padding: "4px 0", marginBottom: 18 },
-  detailGrid: { display: "grid", gridTemplateColumns: "1fr 340px", gap: 48 },
+  detailGrid: { display: "grid", gridTemplateColumns: "1fr 340px", gridTemplateRows: "auto 1fr", columnGap: 48, rowGap: 0, alignItems: "start" },
+  detailStack: { display: "flex", flexDirection: "column", gap: 24 },
+  // 폰 하단 고정 바 — 엄지 닿는 곳에 주요 행동 하나
+  bottomBar: { position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 25, display: "flex", gap: 8, padding: "10px 16px calc(10px + env(safe-area-inset-bottom))", background: "rgba(253,252,250,.94)", borderTop: `1px solid ${C.line}`, backdropFilter: "blur(10px)" },
+  bottomCta: { flex: 1, background: C.accentDark, color: "#fff", border: "1px solid transparent", minHeight: 48, borderRadius: 12, fontSize: 15, fontWeight: 600, cursor: "pointer", textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 },
+  bottomGh: { width: 48, minHeight: 48, flexShrink: 0, background: C.paper, color: C.ink, border: `1px solid ${C.lineStrong}`, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none" },
   detailHero: { height: 260, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 20, position: "relative", overflow: "hidden", border: `1px solid ${C.line}` },
-  detailTitle: { fontWeight: 600, fontSize: "clamp(25px, 6vw, 34px)", margin: "8px 0", letterSpacing: "-.025em", wordBreak: "keep-all", overflowWrap: "break-word", color: C.ink },
-  detailDesc: { color: C.sub, fontSize: 16, lineHeight: 1.7 },
-  reactBar: { display: "flex", gap: 10, alignItems: "center", marginTop: 24, paddingTop: 20, borderTop: `1px solid ${C.line}` },
+  detailTitle: { fontWeight: 600, fontSize: "clamp(26px, 6vw, 34px)", margin: "8px 0", letterSpacing: "-.025em", color: C.ink },
+  detailDesc: { color: C.sub, fontSize: 16, lineHeight: 1.7, whiteSpace: "pre-line", maxWidth: "68ch" },
+  reactBar: { display: "flex", flexWrap: "wrap", gap: 10, rowGap: 8, alignItems: "center", marginTop: 24, paddingTop: 20, borderTop: `1px solid ${C.line}` },
   reactBtnLg: { background: C.paper, border: `1px solid ${C.line}`, cursor: "pointer", fontSize: 14, color: C.ink, fontWeight: 500, padding: "9px 16px", borderRadius: 8, display: "inline-flex", alignItems: "center", gap: 6 },
   secTitle: { fontSize: 12, fontWeight: 500, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em", marginTop: 32, marginBottom: 12 },
   comment: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 10, padding: "11px 15px", fontSize: 14, color: C.sub, marginBottom: 8, lineHeight: 1.5 },
   cmtInputRow: { display: "flex", gap: 8, alignItems: "center", marginBottom: 14 },
 
-  buyBox: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 14, padding: 24, height: "fit-content", position: "sticky", top: 92, boxShadow: SH.float },
+  buyBox: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 14, padding: 24, height: "fit-content", position: "sticky", top: 124, boxShadow: SH.float },
   demoBtn: { background: C.accentDark, color: "#fff", border: "1px solid transparent", padding: "13px", borderRadius: 10, fontSize: 14, fontWeight: 500, cursor: "pointer", textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 },
   ghBtn: { background: C.paper, color: C.ink, border: `1px solid ${C.lineStrong}`, padding: "12px", borderRadius: 10, fontSize: 14, fontWeight: 500, cursor: "pointer", textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 10 },
   osPill: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, fontSize: 11, padding: "1px 7px", borderRadius: 5 },
   noGh: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, fontSize: 12.5, padding: "11px 14px", borderRadius: 8, textAlign: "center", marginTop: 10, lineHeight: 1.5 },
   clickRow: { display: "flex", justifyContent: "space-between", gap: 8, marginTop: 16, paddingTop: 16, borderTop: `1px solid ${C.line}` },
   clickStat: { fontSize: 12.5, color: C.muted, display: "inline-flex", alignItems: "center", gap: 5 },
-  viewBadge: { position: "absolute", bottom: 12, right: 12, background: C.paper, border: `1px solid ${C.line}`, color: C.sub, padding: "2px 9px", borderRadius: 6, fontSize: 11, fontWeight: 500 },
+  viewBadge: { position: "absolute", top: 12, right: 12, background: C.paper, border: `1px solid ${C.line}`, color: C.sub, padding: "2px 9px", borderRadius: 6, fontSize: 11, fontWeight: 500 },
   mineStats: { display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13, color: C.sub },
   mineStat: { whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 5 },
-  freePill: { background: "rgba(255,255,255,.16)", color: "#fff", fontSize: 11, padding: "1px 7px", borderRadius: 5 },
+  freePill: { background: "transparent", border: "1px solid rgba(255,255,255,.4)", color: "#fff", fontSize: 11, padding: "0 7px", borderRadius: 5 },
   gateBox: { marginTop: 20, paddingTop: 20, borderTop: `1px solid ${C.line}` },
-  gateLabel: { fontSize: 12, fontWeight: 500, color: C.muted, textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 12 },
+  gateLabel: { fontSize: 12, fontWeight: 500, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 12 },
   gatePrice: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", fontSize: 14, borderBottom: `1px solid ${C.line}` },
   ownedBox: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.ink, padding: 14, borderRadius: 8, fontSize: 14, fontWeight: 500, textAlign: "center" },
   noComm: { background: C.paperAlt, border: `1px solid ${C.line}`, padding: 14, borderRadius: 8, fontSize: 13.5, color: C.sub, lineHeight: 1.5 },
   note: { fontSize: 12, color: C.muted, marginTop: 10, lineHeight: 1.5 },
 
-  modalBg: { position: "fixed", inset: 0, background: "rgba(10,10,10,.4)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 20 },
-  modal: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 14, padding: 34, maxWidth: 480, width: "100%", boxShadow: SH.modal, position: "relative", overflow: "hidden" },
-  modalGlow: { display: "none" },
-  lockIcon: { fontSize: 40, textAlign: "center", position: "relative" },
-  modalTitle: { fontWeight: 600, fontSize: 26, letterSpacing: "-.02em", textAlign: "center", margin: "10px 0 6px", color: C.ink },
-  modalSub: { color: C.sub, fontSize: 14, textAlign: "center", lineHeight: 1.6, marginBottom: 24 },
-  planRow: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 13 },
-  plan: { border: `1px solid ${C.line}`, borderRadius: 12, padding: 20, textAlign: "center", position: "relative", background: C.paper },
-  planHot: { borderColor: C.ink },
-  planBadge: { position: "absolute", top: -10, left: "50%", transform: "translateX(-50%)", background: C.ink, color: "#fff", fontSize: 11, fontWeight: 500, padding: "2px 12px", borderRadius: 20 },
-  planName: { fontSize: 13, color: C.sub, fontWeight: 500 },
-  planPrice: { fontWeight: 600, fontSize: 25, margin: "8px 0", color: C.ink },
-  perMo: { fontSize: 13, fontWeight: 400, color: C.muted },
-  planDesc: { fontSize: 12, color: C.muted, lineHeight: 1.4 },
-  modalClose: { display: "block", margin: "20px auto 0", background: "none", border: "none", color: C.sub, cursor: "pointer", fontSize: 13 },
-
   formWrap: { maxWidth: 640, margin: "0 auto" },
   // 사인인 카드 — 도트 백드롭 위에 살짝 떠 있는 카드 (21st 모던 사인인 패턴의 웜 라이트 버전)
   authOuter: { position: "relative", padding: "20px 0 8px" },
   authDots: {
-    position: "absolute", inset: "-24px -32px auto -32px", height: 420, pointerEvents: "none",
+    position: "absolute", inset: "-24px 0 auto 0", height: 420, pointerEvents: "none",
     backgroundImage: `radial-gradient(${C.lineStrong} 1.1px, transparent 1.1px)`,
     backgroundSize: "20px 20px",
     WebkitMaskImage: "radial-gradient(ellipse 70% 60% at 50% 18%, black 25%, transparent 72%)",
@@ -1544,12 +1645,12 @@ const S = {
   fieldLabel: { display: "block", fontSize: 13, fontWeight: 500, marginBottom: 7, color: C.ink },
   in: { width: "100%", padding: "11px 14px", border: `1px solid ${C.line}`, borderRadius: 10, fontSize: 15, background: C.paper, color: C.ink },
   pwWrap: { position: "relative" },
-  pwToggle: { position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: C.accent, fontSize: 13, fontWeight: 500, cursor: "pointer", padding: 0 },
+  pwToggle: { position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: C.accentDark, fontSize: 13, fontWeight: 500, cursor: "pointer", padding: "12px 8px" },
   pwMeterRow: { display: "flex", alignItems: "center", gap: 5, marginTop: 9 },
   pwMeterSeg: { height: 4, flex: 1, borderRadius: 2, transition: "background .2s" },
-  pwMeterLabel: { fontSize: 12, fontWeight: 500, marginLeft: 4, minWidth: 28 },
+  pwMeterLabel: { fontSize: 12, fontWeight: 500, marginLeft: 4, minWidth: 28, color: C.sub },
   row2: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 },
-  errText: { color: C.sub, fontSize: 12, marginTop: 4, display: "block" },
+  errText: { color: C.danger, fontSize: 12, marginTop: 4, display: "block" },
   consentWrap: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 10, padding: "4px 14px", margin: "4px 0 14px" },
   consentRow: { display: "flex", gap: 10, alignItems: "flex-start", padding: "12px 0", cursor: "pointer" },
   consentDiv: { borderTop: `1px solid ${C.line}` },
@@ -1557,11 +1658,11 @@ const S = {
   ageText: { fontSize: 13.5, color: C.ink, lineHeight: 1.5 },
   ageSub: { display: "block", fontSize: 12, color: C.sub, marginTop: 3 },
   footerLinks: { display: "flex", alignItems: "center", justifyContent: "center", gap: 4, flexWrap: "wrap", marginTop: 8 },
-  footerLink: { background: "none", border: "none", color: C.sub, fontSize: 12.5, cursor: "pointer", textDecoration: "underline", padding: 0 },
+  footerLink: { background: "none", border: "none", color: C.sub, fontSize: 12.5, cursor: "pointer", textDecoration: "underline", padding: "8px 4px" },
   authError: { background: C.paperAlt, border: `1px solid ${C.lineStrong}`, color: C.ink, borderRadius: 8, padding: "11px 14px", fontSize: 13, marginBottom: 12, lineHeight: 1.5 },
   authInfo: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.ink, borderRadius: 8, padding: "11px 14px", fontSize: 13, marginBottom: 12, lineHeight: 1.5 },
   authSwitch: { marginTop: 16, fontSize: 13.5, color: C.sub, textAlign: "center", lineHeight: 1.6 },
-  linkBtn: { background: "none", border: "none", color: C.accent, fontWeight: 500, cursor: "pointer", fontSize: 13.5, padding: 0 },
+  linkBtn: { background: "none", border: "none", color: C.accentDark, fontWeight: 500, cursor: "pointer", fontSize: 13.5, padding: 0 },
   code: { background: C.paperAlt, border: `1px solid ${C.line}`, padding: "1px 6px", borderRadius: 5, fontSize: 12.5, fontFamily: "ui-monospace, monospace" },
   snsRow: { display: "flex", gap: 8, alignItems: "center", marginBottom: 8 },
   snsDel: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 8, width: 42, height: 42, fontSize: 14, color: C.sub, cursor: "pointer", flexShrink: 0 },
@@ -1579,12 +1680,13 @@ const S = {
   lineItem: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 0", borderBottom: `1px solid ${C.line}` },
 
   toast: { position: "fixed", bottom: "calc(28px + env(safe-area-inset-bottom))", left: "50%", transform: "translateX(-50%)", background: C.ink, color: "#fff", padding: "13px 22px", borderRadius: 8, fontSize: 14, boxShadow: SH.modal, zIndex: 50, maxWidth: "90%" },
+  toastError: { background: "#7A2E22", border: "1px solid #C96F5A" },
   footer: { textAlign: "center", padding: "40px 24px", fontSize: 12.5, color: C.muted, borderTop: `1px solid ${C.line}`, position: "relative", zIndex: 2 },
   footerSep: { margin: "0 8px", color: C.line },
-  footerAdmin: { background: "none", border: "none", color: C.muted, fontSize: 12.5, cursor: "pointer", textDecoration: "underline", padding: 0 },
+  footerAdmin: { background: "none", border: "none", color: C.muted, fontSize: 12.5, cursor: "pointer", textDecoration: "underline", padding: "8px 4px" },
 
   // ── 알림 ──
-  bellBtn: { position: "relative", background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 8, padding: "8px 11px", fontSize: 14, cursor: "pointer", flexShrink: 0, display: "inline-flex", alignItems: "center", color: C.ink },
+  bellBtn: { position: "relative", background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 8, padding: "11px 12px", fontSize: 14, cursor: "pointer", flexShrink: 0, display: "inline-flex", alignItems: "center", color: C.ink },
   bellBadge: { position: "absolute", top: -6, right: -6, background: C.accentDark, color: "#fff", borderRadius: 20, fontSize: 10, fontWeight: 600, padding: "1px 5px", minWidth: 16, textAlign: "center" },
   notiRow: { display: "flex", gap: 12, alignItems: "flex-start", background: C.paper, border: `1px solid ${C.line}`, borderRadius: 12, padding: "13px 16px", marginBottom: 8, cursor: "pointer" },
   notiUnread: { borderColor: C.accent, background: "#F6F8FA" },
@@ -1592,6 +1694,7 @@ const S = {
   notiText: { fontSize: 14, color: C.ink, lineHeight: 1.5 },
   notiComment: { fontSize: 13, color: C.sub, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   notiTime: { fontSize: 11.5, color: C.muted, marginTop: 4 },
+  unreadDot: { display: "inline-block", width: 6, height: 6, borderRadius: 3, background: C.accentDark, marginRight: 6, verticalAlign: "middle" },
   // ── 이번 주의 무대 ──
   featWrap: { marginBottom: 8 },
   featLabel: { fontSize: 12, fontWeight: 600, color: C.accentDark, textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 10 },
@@ -1599,8 +1702,10 @@ const S = {
   featCard: { display: "flex", gap: 0, background: C.ink, border: "1px solid #33302C", borderRadius: 16, overflow: "hidden", cursor: "pointer", flexWrap: "wrap", position: "relative" },
   featThumb: { flex: "1 1 300px", minHeight: 200, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   featBody: { flex: "1 1 320px", padding: "24px 28px", display: "flex", flexDirection: "column", gap: 6 },
+  featBodyFull: { flex: "1 1 100%", padding: "clamp(28px, 6vw, 48px) clamp(22px, 5vw, 44px)", minHeight: 220, gap: 10 },
+  featTitleFull: { fontSize: "clamp(26px, 6vw, 38px)", letterSpacing: "-.03em", lineHeight: 1.15, maxWidth: "22ch", textWrap: "balance" },
   featTitle: { fontWeight: 600, fontSize: "clamp(20px, 5vw, 24px)", letterSpacing: "-.02em", margin: 0, color: C.ink },
-  featDesc: { fontSize: 14, color: C.sub, lineHeight: 1.6, margin: 0, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" },
+  featDesc: { fontSize: 14, color: C.sub, lineHeight: 1.6, margin: 0, maxWidth: "68ch", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" },
   featNote: { fontSize: 13.5, color: C.accentDark, margin: "6px 0 0", lineHeight: 1.55 },
   featNoteBy: { color: C.muted, fontSize: 12 },
   featMeta: { fontSize: 12.5, color: C.muted, marginTop: "auto", paddingTop: 8, display: "inline-flex", alignItems: "center", gap: 12 },
@@ -1625,7 +1730,7 @@ const S = {
   adminHead: { display: "flex", justifyContent: "space-between", alignItems: "center" },
   catAdminRow: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 },
   catAdminChip: { display: "inline-flex", alignItems: "center", gap: 6, background: C.paper, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 8px 6px 12px", fontSize: 13, fontWeight: 500, color: C.ink },
-  catDel: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: "50%", width: 20, height: 20, fontSize: 11, color: C.sub, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  catDel: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: "50%", width: 26, height: 26, fontSize: 11, color: C.sub, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
   catAddRow: { display: "flex", gap: 8, alignItems: "center", marginBottom: 4 },
   statGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginBottom: 8 },
   statCard: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 12, padding: "16px 18px" },
