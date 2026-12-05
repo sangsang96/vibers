@@ -873,13 +873,13 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
               </button>
             ))}
           </div>
-          <label style={S.toolSel}>
+          {toolOptions.length > 0 && <label style={S.toolSel}>
             <span>만든 AI</span>
             <select value={tool} onChange={(e) => setTool(e.target.value)} style={S.toolSelect}>
               <option value="전체">전체</option>
               {toolOptions.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
-          </label>
+          </label>}
         </div>
       </section>
 
