@@ -8,7 +8,7 @@
 import { supabase, isMock } from "./supabase";
 
 // 댓글 DB행(username) → 화면이 쓰는 형태(who)로 정규화
-const toComment = (r) => ({ id: r.id, who: r.username, text: r.text, kind: r.kind || null });
+const toComment = (r) => ({ id: r.id, who: r.username, text: r.text, kind: r.kind || null, at: r.created_at || null });
 
 // 쿼리07(schema_bundle1.sql) 실행 전이면 새 열이 없어 저장이 실패한다.
 // 그때는 예전 열만 골라 다시 저장해서, SQL 실행 전 배포에도 등록이 깨지지 않게 한다.
@@ -81,7 +81,8 @@ export async function updateProject(id, patch) {
     ({ data, error } = await supabase.from("projects").update(legacyOnly(patch)).eq("id", id).select().single());
   }
   if (error) {
-    if (error.code === "PGRST116") throw new Error("수정 권한이 없습니다. 쿼리07(schema_bundle1.sql) 실행 여부를 확인하세요.");
+    // PGRST116 = 바뀐 행이 0개 → 주인 수정 정책(쿼리07) 없음 또는 남의 작품
+    if (error.code === "PGRST116") console.error("[updateProject] 수정 권한 없음: schema_bundle1.sql(쿼리07) 실행 여부 확인");
     throw error;
   }
   return data;
@@ -134,7 +135,7 @@ export async function fetchComments(projectId) {
 
 export async function addComment(projectId, userId, username, text, kind = null) {
   if (isMock) {
-    const row = { id: nextId(), who: username, text, kind };
+    const row = { id: nextId(), who: username, text, kind, at: new Date().toISOString() };
     mem.comments[projectId] = [...(mem.comments[projectId] || []), row];
     const p = mem.projects.find((x) => x.id === projectId);
     if (p) p.comments += 1;

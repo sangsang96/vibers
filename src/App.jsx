@@ -95,6 +95,7 @@ export default function App() {
 
   const [view, setView] = useState("feed");
   const [items, setItems] = useState([]);
+  const [loaded, setLoaded] = useState(false); // 첫 작품 목록을 받기 전엔 빈 화면 문구 대신 자리표시
   const [sel, setSel] = useState(null);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("전체");
@@ -179,8 +180,12 @@ export default function App() {
         if (!active) return;
         setItems(rows);
         applyLocation(rows);
+        setLoaded(true);
       })
-      .catch(() => { if (active) flash("작품을 불러오지 못했습니다. (테이블이 생성됐는지 확인)", "error"); });
+      .catch((e) => {
+        console.error("[fetchProjects]", e);
+        if (active) { setLoaded(true); flash("작품을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.", "error"); }
+      });
     db.fetchCategories().then((cs) => { if (active && cs.length) setCats(cs); }).catch(() => {});
     return () => { active = false; };
   }, []);
@@ -227,7 +232,7 @@ export default function App() {
       await db.setFeatured(id, note);
       const rows = await db.fetchProjects();
       setItems(rows);
-      flash("이번 주의 무대를 지정했습니다 🎪");
+      flash("이번 주의 무대를 지정했습니다");
     } catch { flash("지정 실패: schema_growth.sql(쿼리06) 실행 여부를 확인하세요", "error"); }
   };
 
@@ -257,6 +262,10 @@ export default function App() {
     setItems((it) => it.map((p) => p.id === itemId ? { ...p, comments: Math.max(0, p.comments - 1) } : p));
     flash("댓글을 삭제했습니다");
   };
+
+  useEffect(() => {
+    if (view === "share" && !auth.loading && !user) { setAuthNext("share"); setView("auth"); }
+  }, [view, auth.loading, user]);
 
   // 관리자 화면에 들어오고 권한이 있을 때만 통계·사용자 목록을 불러온다.
   const loadAdminData = () => {
@@ -316,31 +325,31 @@ export default function App() {
       flash("작품 정보를 저장했습니다");
       openDetail({ ...editing, ...patch });
       setEditing(null);
-    } catch (e) { flash(String(e?.message || "저장에 실패했습니다"), "error"); }
+    } catch (e) { console.error("[updateProject]", e); flash("저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "error"); }
   };
 
   // 한 사람당 한 번: 이미 눌렀으면 취소(-1), 아니면 +1 (로그인 필요)
   // 화면을 먼저 바꾸고(낙관적), 서버 반영이 실패하면 되돌린다.
   const like = (id) => {
-    if (!requireAuth("feed")) return;
+    if (!requireAuth()) return;
     const on = !!liked[id];
     setItems((it) => it.map((p) => p.id === id ? { ...p, likes: p.likes + (on ? -1 : 1) } : p));
     setLiked((lk) => { const n = { ...lk }; if (on) delete n[id]; else n[id] = true; return n; });
     db.toggleLike(id, user.id, on).catch(() => {
       setItems((it) => it.map((p) => p.id === id ? { ...p, likes: p.likes + (on ? 1 : -1) } : p));
       setLiked((lk) => { const n = { ...lk }; if (on) n[id] = true; else delete n[id]; return n; });
-      flash("좋아요 처리에 실패했습니다", "error");
+      flash("공감을 반영하지 못했습니다. 다시 눌러주세요.", "error");
     });
   };
 
   // 보관함 저장/해제 (로그인 필요) — 화면 먼저 바꾸고 서버 반영
   const toggleSave = (id) => {
-    if (!requireAuth("feed")) return;
+    if (!requireAuth()) return;
     const on = !!saved[id];
     setSaved((s) => { const n = { ...s }; if (on) delete n[id]; else n[id] = true; return n; });
     db.toggleBookmark(id, user.id, on).catch(() => {
       setSaved((s) => { const n = { ...s }; if (on) n[id] = true; else delete n[id]; return n; });
-      flash("보관 처리에 실패했습니다", "error");
+      flash("보관하지 못했습니다. 다시 눌러주세요.", "error");
     });
     flash(on ? "보관함에서 뺐어요" : "보관함에 담았어요");
   };
@@ -363,7 +372,7 @@ export default function App() {
       const row = await db.addComment(id, user.id, username, text, kind);
       setComments((cs) => ({ ...cs, [id]: [...(cs[id] || []), row] }));
       setItems((it) => it.map((p) => p.id === id ? { ...p, comments: p.comments + 1 } : p));
-    } catch { flash("댓글 등록에 실패했습니다", "error"); }
+    } catch (e) { console.error("[addComment]", e); flash("후기를 등록하지 못했습니다. 다시 시도해 주세요.", "error"); }
   };
 
   // 데모/깃허브 버튼 클릭 측정 — 화면 카운트를 먼저 올리고 서버에 기록
@@ -393,7 +402,8 @@ export default function App() {
         onBell={openNoti} unread={unread}
       />
       <main id="main" style={S.main}>
-        {view === "feed" && (
+        {!loaded && <LoadingStage deep={/[?&]p=\d|^\/p\/\d/.test(window.location.search + window.location.pathname)} />}
+        {loaded && view === "feed" && (
           <Feed list={filtered} q={q} setQ={setQ} cat={cat} setCat={setCat} cats={cats}
             tool={tool} setTool={setTool} toolOptions={toolOptions} firstIds={firstIds}
             onOpen={openDetail} onLike={like} liked={liked} onSave={toggleSave} saved={saved} total={items.length}
@@ -406,6 +416,7 @@ export default function App() {
         {view === "noti" && <Noti list={notis} onBrowse={() => setView("feed")} onOpen={(pid) => { const p = items.find((x) => x.id === pid); if (p) openDetail(p); }} />}
         {view === "saved" && (
           <Bookmarks list={items.filter((p) => saved[p.id])} onOpen={openDetail} onBrowse={() => setView("feed")}
+            loggedIn={!!user} onLogin={() => { setAuthNext("saved"); setView("auth"); }}
             onLike={like} liked={liked} onSave={toggleSave} saved={saved} firstIds={firstIds} />
         )}
         {view === "detail" && sel && (
@@ -417,7 +428,7 @@ export default function App() {
             onTool={goTool} onEdit={() => startEdit(items.find((x) => x.id === sel.id) || sel)} />
         )}
         {view === "auth" && (
-          <Auth onDone={() => { setView(authNext || "feed"); setAuthNext(null); flash("환영합니다 🎉"); }}
+          <Auth onDone={() => { setView(authNext || "feed"); setAuthNext(null); flash("환영합니다"); }}
             onCancel={() => setView("feed")} onOpenLegal={setLegalDoc} />
         )}
         {view === "share" && (
@@ -425,15 +436,16 @@ export default function App() {
             try {
               const row = await db.insertProject({ ...proj, hue: (proj.title.length * 37) % 360 }, user.id);
               setItems((ps) => [row, ...ps]);
-              flash("작품이 무대에 올라갔습니다 🎉"); openDetail(row);
-            } catch { flash("작품 공개에 실패했습니다", "error"); }
+              flash("작품이 무대에 올라갔습니다"); openDetail(row);
+            } catch (e) { console.error("[insertProject]", e); flash("작품을 올리지 못했습니다. 입력한 내용은 그대로 있으니 다시 시도해 주세요.", "error"); }
           }} />
         )}
         {view === "edit" && editing && (
           <Share key={editing.id} builder={username} cats={cats} schemaReady={schemaReady} initial={editing}
             onCancel={() => { openDetail(editing); setEditing(null); }} onSubmit={saveEdit} />
         )}
-        {view === "mine" && <Mine items={items} username={username} onShare={() => requireAuth("share") && setView("share")} onEdit={startEdit} onOpen={openDetail} />}
+        {view === "mine" && <Mine items={items} username={username} onShare={() => requireAuth("share") && setView("share")} onEdit={startEdit} onOpen={openDetail}
+          loggedIn={!!user} onLogin={() => { setAuthNext("mine"); setView("auth"); }} />}
         {view === "admin" && (
           <Admin isAdmin={isAdmin} user={user} onGoLogin={() => { setAuthNext("admin"); setView("auth"); }}
             items={items} allComments={adminComments} onDeleteItem={deleteItem} onDeleteComment={deleteComment}
@@ -462,10 +474,46 @@ export default function App() {
           <button onClick={() => setLegalDoc("terms")} style={S.footerLink} className="link">이용약관</button>
           <span style={S.footerSep}>·</span>
           <button onClick={() => setLegalDoc("privacy")} style={S.footerLink} className="link">개인정보처리방침</button>
-          <span style={S.footerSep}>·</span>
-          <button onClick={() => setView("admin")} style={S.footerAdmin} className="link">관리자</button>
+          {isAdmin && <>
+            <span style={S.footerSep}>·</span>
+            <button onClick={() => setView("admin")} style={S.footerAdmin} className="link">관리자</button>
+          </>}
         </div>
       </footer>
+    </div>
+  );
+}
+
+// 첫 로드 자리표시: 빈 화면 문구가 번쩍이지 않게 카드 모양 뼈대를 보여준다
+function LoadingStage({ deep }) {
+  return (
+    <div role="status" aria-label="작품을 불러오는 중" style={{ paddingTop: deep ? 24 : 56 }}>
+      {deep ? (
+        <div style={{ maxWidth: 640 }}>
+          <span className="skel" style={{ ...S.skelLine, width: 160 }} />
+          <span className="skel" style={{ ...S.skelLine, height: 34, width: "70%", marginTop: 14 }} />
+          <span className="skel" style={{ ...S.skelLine, width: "90%", marginTop: 18 }} />
+          <span className="skel" style={{ ...S.skelLine, width: "60%" }} />
+          <span className="skel" style={{ ...S.skelBlock, height: 180, marginTop: 24 }} />
+        </div>
+      ) : (
+        <>
+          <span className="skel" style={{ ...S.skelLine, height: 40, width: "min(420px, 80%)" }} />
+          <span className="skel" style={{ ...S.skelLine, height: 40, width: "min(300px, 60%)", marginTop: 10 }} />
+          <section style={{ ...S.grid, marginTop: 48 }}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} style={S.card}>
+                <span className="skel" style={{ ...S.skelBlock, height: 150, borderRadius: 0 }} />
+                <div style={S.cardBody}>
+                  <span className="skel" style={{ ...S.skelLine, width: "40%" }} />
+                  <span className="skel" style={{ ...S.skelLine, height: 20, width: "75%", marginTop: 10 }} />
+                  <span className="skel" style={{ ...S.skelLine, width: "95%", marginTop: 12 }} />
+                </div>
+              </div>
+            ))}
+          </section>
+        </>
+      )}
     </div>
   );
 }
@@ -476,6 +524,17 @@ function MockBanner() {
       <b>미리보기 모드</b>: Supabase 키가 없어 임시(mock) 인증으로 동작 중입니다.
       가입 데이터는 새로고침 시 사라져요. 실제 연동은 <code style={S.mockCode}>SUPABASE_SETUP.md</code> 참고.
     </div>
+  );
+}
+
+// 무대 조명 마크: 위에서 떨어지는 빛 + 무대 바닥
+function BrandMark() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" style={{ flex: "none" }}>
+      <rect x="1" y="1" width="18" height="18" rx="5" fill={C.ink} />
+      <path d="M10 4 L15 14 H5 Z" fill="#F7F4EF" opacity=".9" />
+      <rect x="4" y="14.5" width="12" height="1.6" rx=".8" fill={C.accentTint} />
+    </svg>
   );
 }
 
@@ -491,9 +550,8 @@ function Header({ view, setView, savedCount, user, username, isAdmin, onShare, o
     <header style={S.header} className="header-blur">
       <div style={S.headerTop}>
         <a href="/" style={S.brand} onClick={(e) => { e.preventDefault(); setView("feed"); }}>
-          <span style={S.brandMark} aria-hidden="true">◧</span>
+          <BrandMark />
           <span style={S.brandName}>바이브스테이지</span>
-          <span style={S.brandSub} className="brand-sub">/ stage</span>
         </a>
         <div style={S.headerRight}>
           {user ? (
@@ -1017,12 +1075,19 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved, isFirst }) {
   );
 }
 
-function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse, firstIds }) {
+function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse, firstIds, loggedIn, onLogin }) {
   return (
     <div className="rise">
       <h1 style={S.formH1} className="rise-1">보관함</h1>
       <p style={S.formSub} className="rise-2">나중에 써볼 작품을 담아두는 곳. 카드의 보관 버튼으로 추가할 수 있어요.</p>
-      {list.length === 0 ? (
+      {!loggedIn ? (
+        <div style={S.empty}>
+          로그인하면 나중에 써볼 작품을 여기 모아둘 수 있어요.
+          <div style={{ marginTop: 14 }}>
+            <button className="chip" style={S.catChip} onClick={onLogin}>로그인하고 보관함 쓰기</button>
+          </div>
+        </div>
+      ) : list.length === 0 ? (
         <div style={S.empty}>
           아직 보관한 작품이 없어요. 쇼케이스에서 마음에 드는 작품을 보관해보세요.
           <div style={{ marginTop: 14 }}>
@@ -1049,7 +1114,12 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
     document.title = `${p.title} · 바이브스테이지`;
     return () => { document.title = prev; };
   }, [p.title]);
-  const [draft, setDraft] = useState("");
+  const draftKey = `vs-draft-${p.id}`;
+  const [draft, setDraftRaw] = useState(() => { try { return sessionStorage.getItem(draftKey) || ""; } catch { return ""; } });
+  const setDraft = (v) => {
+    setDraftRaw(v);
+    try { if (v) sessionStorage.setItem(draftKey, v); else sessionStorage.removeItem(draftKey); } catch { /* 저장소 막힘 */ }
+  };
   const [kind, setKind] = useState(null);
   const [copied, setCopied] = useState("");
   const cmtRef = useRef(null);
@@ -1061,6 +1131,7 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
   const submit = () => {
     if (!draft.trim()) return;
     onComment(p.id, draft.trim(), kind);
+    if (!canWrite) return; // 로그인하러 가는 동안 쓴 글은 그대로 둔다
     setDraft("");
     setKind(null);
   };
@@ -1235,6 +1306,7 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
               <div style={S.cmtWho}>
                 <b style={{ color: C.ink }}>@{c.who}</b>
                 {c.kind && <span style={{ ...S.kindTag, ...(KIND_TONE[c.kind] || {}) }}>{KIND_LABEL[c.kind]}</span>}
+                {c.at && <span style={S.cmtTime}>{timeAgo(c.at)}</span>}
               </div>
               {c.text}
             </div>
@@ -1537,7 +1609,7 @@ function Field({ label, hint, children, as }) {
   );
 }
 
-function Mine({ items, username, onShare, onEdit, onOpen }) {
+function Mine({ items, username, onShare, onEdit, onOpen, loggedIn, onLogin }) {
   const mine = items.filter((p) => p.builder === username);
   return (
     <div style={S.formWrap} className="rise">
@@ -1545,7 +1617,14 @@ function Mine({ items, username, onShare, onEdit, onOpen }) {
       <p style={S.formSub} className="rise-2">
         다른 회원들이 내 작품을 얼마나 써봤는지 확인하세요. 만든 방법과 제작기를 채우면 후기가 더 많이 달려요.
       </p>
-      {mine.length === 0 ? (
+      {!loggedIn ? (
+        <div style={S.empty}>
+          로그인하면 내가 올린 작품과 후기, 데모 체험 수를 여기서 볼 수 있어요.
+          <div style={{ marginTop: 14 }}>
+            <button className="chip" style={S.catChip} onClick={onLogin}>로그인하기</button>
+          </div>
+        </div>
+      ) : mine.length === 0 ? (
         <div style={S.empty}>
           아직 무대에 올린 작품이 없습니다.
           <div style={{ marginTop: 14 }}>
@@ -1559,7 +1638,7 @@ function Mine({ items, username, onShare, onEdit, onOpen }) {
               <button className="link" style={S.mineTitle} onClick={() => onOpen(p)}>{p.title}</button>
               {p.github
                 ? <span style={S.statusChip}>코드 공개</span>
-                : <span style={S.statusChipPend}>구경용 공개</span>}
+                : <span style={S.statusChipPend}>데모만 공개</span>}
             </div>
             {!arr(p.ai_tools).length && (
               <p style={S.mineHint}>아직 만든 방법이 비어 있어요. 어떤 AI로 만들었는지만 적어도 카드에 표시됩니다.</p>
@@ -1802,6 +1881,9 @@ const CSS = `
 html { -webkit-tap-highlight-color: transparent; }
 button, a, input, select, textarea, [role="button"] { touch-action: manipulation; }
 
+@keyframes skel { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
+.skel { display: block; animation: skel 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
 @keyframes rise { from {opacity:0; transform: translateY(10px);} to {opacity:1; transform:none;} }
 .rise, .rise-1, .rise-2, .rise-3 { opacity:0; animation: rise .5s cubic-bezier(.2,.7,.2,1) forwards; }
 .rise-1 { animation-delay: .04s; } .rise-2 { animation-delay: .1s; } .rise-3 { animation-delay: .16s; }
@@ -1911,6 +1993,9 @@ input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webki
 `;
 
 const S = {
+  skelLine: { display: "block", height: 14, borderRadius: 6, background: C.chip, marginTop: 8 },
+  skelBlock: { display: "block", width: "100%", borderRadius: 12, background: C.chip },
+  cmtTime: { fontSize: 12, color: C.muted, fontWeight: 400 },
   // ── 첫 묶음: 분류, 만든 방법, 제작기, 후기 종류 ──
   heads: { position: "absolute", top: 12, right: 12, display: "flex", gap: 5, zIndex: 2 },
   head: { display: "inline-block", background: "rgba(253,252,250,.94)", border: `1px solid ${C.line}`, color: C.ink, padding: "2px 8px", borderRadius: 6, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap" },
@@ -2041,7 +2126,7 @@ const S = {
   detailDesc: { color: C.sub, fontSize: 16, lineHeight: 1.7, whiteSpace: "pre-line", maxWidth: "68ch" },
   reactBar: { display: "flex", flexWrap: "wrap", gap: 10, rowGap: 8, alignItems: "center", marginTop: 24, paddingTop: 20, borderTop: `1px solid ${C.line}` },
   reactBtnLg: { background: C.paper, border: `1px solid ${C.line}`, cursor: "pointer", fontSize: 14, color: C.ink, fontWeight: 500, padding: "9px 16px", borderRadius: 8, display: "inline-flex", alignItems: "center", gap: 6 },
-  secTitle: { fontSize: 12, fontWeight: 500, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em", marginTop: 32, marginBottom: 12 },
+  secTitle: { fontSize: 12, fontWeight: 500, color: C.muted, letterSpacing: ".01em", marginTop: 32, marginBottom: 12 },
   comment: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 10, padding: "11px 15px", fontSize: 14, color: C.sub, marginBottom: 8, lineHeight: 1.5 },
   cmtInputRow: { display: "flex", gap: 8, alignItems: "center", marginBottom: 14 },
 
@@ -2057,7 +2142,7 @@ const S = {
   mineStat: { whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 5 },
   freePill: { background: "transparent", border: "1px solid rgba(255,255,255,.4)", color: "#fff", fontSize: 11, padding: "0 7px", borderRadius: 5 },
   gateBox: { marginTop: 20, paddingTop: 20, borderTop: `1px solid ${C.line}` },
-  gateLabel: { fontSize: 12, fontWeight: 500, color: C.muted, textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 12 },
+  gateLabel: { fontSize: 12, fontWeight: 500, color: C.muted, letterSpacing: ".01em", marginBottom: 12 },
   gatePrice: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", fontSize: 14, borderBottom: `1px solid ${C.line}` },
   ownedBox: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.ink, padding: 14, borderRadius: 8, fontSize: 14, fontWeight: 500, textAlign: "center" },
   noComm: { background: C.paperAlt, border: `1px solid ${C.line}`, padding: 14, borderRadius: 8, fontSize: 13.5, color: C.sub, lineHeight: 1.5 },
@@ -2135,7 +2220,7 @@ const S = {
   unreadDot: { display: "inline-block", width: 6, height: 6, borderRadius: 3, background: C.accentDark, marginRight: 6, verticalAlign: "middle" },
   // ── 이번 주의 무대 ──
   featWrap: { marginBottom: 8 },
-  featLabel: { fontSize: 12, fontWeight: 600, color: C.accentDark, textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 10 },
+  featLabel: { fontSize: 12, fontWeight: 600, color: C.accentDark, letterSpacing: ".01em", marginBottom: 10 },
   // 무대 컨셉 다크 카드 — 팔레트의 ink를 배경으로 뒤집고, 그 위에 Spotlight가 켜진다
   featCard: { display: "flex", gap: 0, background: C.ink, border: "1px solid #33302C", borderRadius: 16, overflow: "hidden", cursor: "pointer", flexWrap: "wrap", position: "relative" },
   featThumb: { flex: "1 1 300px", minHeight: 200, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" },
