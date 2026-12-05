@@ -5,6 +5,7 @@ import { LegalModal } from "./legal.jsx";
 import {
   Heart, ChatCircle, Play, BookmarkSimple, Bell, GithubLogo, LinkSimple,
   Check, LockKey, Prohibit, Users, Package, X, MagnifyingGlass, ArrowSquareOut,
+  Sparkle, Copy, GitFork, PencilSimple,
 } from "@phosphor-icons/react";
 
 // ============================================================
@@ -18,8 +19,19 @@ import {
 //  실제 연동 방법은 SUPABASE_SETUP.md 를 참고하세요.
 // ============================================================
 
-// 카테고리는 이제 관리자가 편집 가능 → DB에서 불러옴. 이건 기본값(폴백).
-const DEFAULT_CATS = ["웹앱", "모바일", "자동화/봇", "크롬확장", "AI도구", "기타"];
+// 분류 체계 (REFERENCE_RESEARCH.md, DESIGN_BUNDLE1.md)
+// 용도(cat)가 주축 — 관리자가 편집 가능해서 DB에서 불러오고, 이건 기본값(폴백).
+const DEFAULT_CATS = ["일과 업무 자동화", "생활 속 작은 도구", "공부", "재미와 게임", "창작", "개발 도구"];
+const FORMS = ["웹", "모바일 앱", "크롬 확장", "봇과 자동화", "기타"];
+const AI_TOOLS = ["Claude Code", "Cursor", "Lovable", "v0", "Bolt", "Replit", "Codex", "ChatGPT", "Gemini", "n8n"];
+const EXPERIENCES = ["처음", "조금 해봄", "개발자"];
+const BUILD_TIMES = ["하루 안", "주말", "2주 안", "한 달 이상"];
+const STAGES = ["아이디어 검증", "MVP", "운영 중"];
+const MAKING_QS = [["why", "왜 만들었어?"], ["stuck", "어디서 제일 막혔어?"], ["learned", "해보니까 배운 점은?"], ["next", "다음엔 뭘 붙일 거야?"]];
+const CMT_KINDS = [["tried", "써봤어요"], ["bug", "버그 제보"], ["idea", "아이디어"], ["question", "질문"]];
+const KIND_LABEL = Object.fromEntries(CMT_KINDS);
+const KIND_TONE = { bug: { background: "#F6E3DE", color: "#8A3324" }, idea: { background: "#E3EAEF", color: "#3F5A70" } };
+const ENV_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 // 폰에서 하단 고정 "작품 자랑하기"를 띄우는 화면 (상세는 자체 데모 바, 폼 화면엔 불필요)
 const SHARE_BAR_VIEWS = ["feed", "saved", "mine"];
 const STACKS = ["React", "Next.js", "Python", "n8n", "LangGraph", "Supabase", "Flutter", "TypeScript"];
@@ -86,6 +98,8 @@ export default function App() {
   const [sel, setSel] = useState(null);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("전체");
+  const [tool, setTool] = useState("전체");   // 만든 AI 필터 (/?tool=cursor 로 공유 가능)
+  const [editing, setEditing] = useState(null); // 정보 보완하기 중인 작품
   const [toast, setToast] = useState("");
   const [liked, setLiked] = useState({});      // { [작품id]: true } — 내가 누른 작품
   const [saved, setSaved] = useState({});       // { [작품id]: true } — 내가 보관한 작품
@@ -132,6 +146,11 @@ export default function App() {
       }
     }
     const v = sp.get("v");
+    const ts = sp.get("tool");
+    if (ts) {
+      const all = [...AI_TOOLS, ...rows.flatMap((r) => arr(r.ai_tools))];
+      setTool(all.find((t) => toolSlug(t) === ts) || "전체");
+    } else setTool("전체");
     setView(ROUTE_VIEWS.includes(v) ? v : "feed");
   };
 
@@ -139,9 +158,11 @@ export default function App() {
   useEffect(() => {
     if (!routeReady.current) return;
     if (popNav.current) { popNav.current = false; return; }
-    const url = view === "detail" && sel ? `/?p=${sel.id}` : view === "feed" ? "/" : `/?v=${view}`;
+    const url = view === "detail" && sel ? `/?p=${sel.id}`
+      : view === "feed" ? (tool !== "전체" ? `/?tool=${toolSlug(tool)}` : "/")
+      : view === "edit" ? "/?v=mine" : `/?v=${view}`;
     if (window.location.pathname + window.location.search !== url) window.history.pushState(null, "", url);
-  }, [view, sel]);
+  }, [view, sel, tool]);
 
   // 뒤로가기/앞으로가기 → URL을 다시 읽어 화면 복원
   useEffect(() => {
@@ -266,9 +287,37 @@ export default function App() {
   const filtered = useMemo(() =>
     items.filter((p) => {
       if (cat !== "전체" && p.cat !== cat) return false;
-      if (q && !(p.title + p.story + p.stacks.join(" ")).toLowerCase().includes(q.toLowerCase())) return false;
+      if (tool !== "전체" && !arr(p.ai_tools).includes(tool)) return false;
+      if (q && !([p.title, p.story, p.builder, ...arr(p.stacks), ...arr(p.ai_tools)].join(" ")).toLowerCase().includes(q.toLowerCase())) return false;
       return true;
-    }), [items, cat, q]);
+    }), [items, cat, tool, q]);
+
+  // 메이커별 첫 등록작 → "첫 작품" 말머리
+  const firstIds = useMemo(() => {
+    const first = {};
+    items.forEach((p) => {
+      const cur = first[p.builder];
+      if (!cur || new Date(p.created_at || 0) < new Date(cur.created_at || 0) || (p.created_at === cur.created_at && p.id < cur.id)) first[p.builder] = p;
+    });
+    return new Set(Object.values(first).map((p) => p.id));
+  }, [items]);
+  // 필터에 보일 AI 도구: 기본 목록 중 실제 작품이 있는 것 + 직접 입력된 도구
+  const toolOptions = useMemo(() => {
+    const used = new Set(items.flatMap((p) => arr(p.ai_tools)));
+    return [...AI_TOOLS.filter((t) => used.has(t)), ...[...used].filter((t) => !AI_TOOLS.includes(t))];
+  }, [items]);
+  const schemaReady = db.hasBundle1(items);
+  const goTool = (t) => { setTool(t); setCat("전체"); setQ(""); setView("feed"); window.scrollTo(0, 0); };
+  const startEdit = (p) => { setEditing(p); setView("edit"); window.scrollTo(0, 0); };
+  const saveEdit = async (patch) => {
+    try {
+      const row = await db.updateProject(editing.id, patch);
+      setItems((it) => it.map((x) => x.id === editing.id ? { ...x, ...patch, ...(row || {}) } : x));
+      flash("작품 정보를 저장했습니다");
+      openDetail({ ...editing, ...patch });
+      setEditing(null);
+    } catch (e) { flash(String(e?.message || "저장에 실패했습니다"), "error"); }
+  };
 
   // 한 사람당 한 번: 이미 눌렀으면 취소(-1), 아니면 +1 (로그인 필요)
   // 화면을 먼저 바꾸고(낙관적), 서버 반영이 실패하면 되돌린다.
@@ -308,10 +357,10 @@ export default function App() {
     catch { flash("카테고리 삭제 실패 (권한 확인)", "error"); }
   };
 
-  const addComment = async (id, text) => {
+  const addComment = async (id, text, kind) => {
     if (!requireAuth("detail")) return;
     try {
-      const row = await db.addComment(id, user.id, username, text);
+      const row = await db.addComment(id, user.id, username, text, kind);
       setComments((cs) => ({ ...cs, [id]: [...(cs[id] || []), row] }));
       setItems((it) => it.map((p) => p.id === id ? { ...p, comments: p.comments + 1 } : p));
     } catch { flash("댓글 등록에 실패했습니다", "error"); }
@@ -319,7 +368,7 @@ export default function App() {
 
   // 데모/깃허브 버튼 클릭 측정 — 화면 카운트를 먼저 올리고 서버에 기록
   const trackClick = (p, kind) => {
-    const key = kind === "demo" ? "demo_clicks" : "github_clicks";
+    const key = `${kind}_clicks`;
     setItems((it) => it.map((x) => x.id === p.id ? { ...x, [key]: (x[key] || 0) + 1 } : x));
     db.trackClick(p.id, kind, user?.id).catch(() => {});
   };
@@ -346,6 +395,7 @@ export default function App() {
       <main id="main" style={S.main}>
         {view === "feed" && (
           <Feed list={filtered} q={q} setQ={setQ} cat={cat} setCat={setCat} cats={cats}
+            tool={tool} setTool={setTool} toolOptions={toolOptions} firstIds={firstIds}
             onOpen={openDetail} onLike={like} liked={liked} onSave={toggleSave} saved={saved} total={items.length}
             featured={
               // 관리자 픽 우선, 없으면 최신 작품이 자동으로 무대에 오른다 (무대는 비워두지 않는다)
@@ -356,29 +406,34 @@ export default function App() {
         {view === "noti" && <Noti list={notis} onBrowse={() => setView("feed")} onOpen={(pid) => { const p = items.find((x) => x.id === pid); if (p) openDetail(p); }} />}
         {view === "saved" && (
           <Bookmarks list={items.filter((p) => saved[p.id])} onOpen={openDetail} onBrowse={() => setView("feed")}
-            onLike={like} liked={liked} onSave={toggleSave} saved={saved} />
+            onLike={like} liked={liked} onSave={toggleSave} saved={saved} firstIds={firstIds} />
         )}
         {view === "detail" && sel && (
           <Detail p={items.find((x) => x.id === sel.id) || sel} onBack={() => setView("feed")}
             onLike={like} liked={liked} comments={comments[sel.id] || []} onComment={addComment}
             onTrack={trackClick} isMobile={isMobile} canWrite={!!user}
             isOwner={!!user && (items.find((x) => x.id === sel.id) || sel).builder === username}
-            onSave={toggleSave} isSaved={!!saved[sel.id]} />
+            onSave={toggleSave} isSaved={!!saved[sel.id]} isFirst={firstIds.has(sel.id)}
+            onTool={goTool} onEdit={() => startEdit(items.find((x) => x.id === sel.id) || sel)} />
         )}
         {view === "auth" && (
           <Auth onDone={() => { setView(authNext || "feed"); setAuthNext(null); flash("환영합니다 🎉"); }}
             onCancel={() => setView("feed")} onOpenLegal={setLegalDoc} />
         )}
         {view === "share" && (
-          <Share builder={username} cats={cats} onSubmit={async (proj) => {
+          <Share builder={username} cats={cats} schemaReady={schemaReady} onSubmit={async (proj) => {
             try {
               const row = await db.insertProject({ ...proj, hue: (proj.title.length * 37) % 360 }, user.id);
               setItems((ps) => [row, ...ps]);
-              flash("작품이 피드에 공개됐습니다 🎉"); setView("feed");
+              flash("작품이 무대에 올라갔습니다 🎉"); openDetail(row);
             } catch { flash("작품 공개에 실패했습니다", "error"); }
           }} />
         )}
-        {view === "mine" && <Mine items={items} username={username} onShare={() => requireAuth("share") && setView("share")} />}
+        {view === "edit" && editing && (
+          <Share key={editing.id} builder={username} cats={cats} schemaReady={schemaReady} initial={editing}
+            onCancel={() => { openDetail(editing); setEditing(null); }} onSubmit={saveEdit} />
+        )}
+        {view === "mine" && <Mine items={items} username={username} onShare={() => requireAuth("share") && setView("share")} onEdit={startEdit} onOpen={openDetail} />}
         {view === "admin" && (
           <Admin isAdmin={isAdmin} user={user} onGoLogin={() => { setAuthNext("admin"); setView("auth"); }}
             items={items} allComments={adminComments} onDeleteItem={deleteItem} onDeleteComment={deleteComment}
@@ -676,6 +731,42 @@ function Auth({ onDone, onCancel, onOpenLegal }) {
 const pwScoreColor = (s) => (s <= 1 ? "#A8A29E" : s === 2 ? "#8A837C" : s === 3 ? "#57534E" : "#1C1917");
 
 // 클립보드 복사 + 버튼 라벨 피드백 (2초 뒤 원복)
+const arr = (v) => (Array.isArray(v) ? v : []);
+const toolSlug = (t) => t.toLowerCase().replace(/[^a-z0-9가-힣]+/g, "-").replace(/^-|-$/g, "");
+
+// 카드 메타 한 줄: "Cursor 외 1 · 주말 · MVP" (정보가 없으면 null)
+function howLine(p) {
+  const tools = arr(p.ai_tools);
+  const parts = [];
+  if (tools.length) parts.push(tools.length > 1 ? `${tools[0]} 외 ${tools.length - 1}` : tools[0]);
+  if (p.build_time) parts.push(p.build_time);
+  if (p.stage) parts.push(p.stage);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+// 말머리: 첫 작품 > 피드백 환영 > 가입 없이 체험 > 코드 공개 순
+function heads(p, isFirst) {
+  const h = [];
+  if (isFirst) h.push("첫 작품");
+  if (p.ask) h.push("피드백 환영");
+  if (p.no_signup) h.push("가입 없이 체험");
+  if (p.github) h.push("코드 공개");
+  return h;
+}
+
+// github.com/user/repo/tree/main → https://github.com/user/repo (clone 주소)
+function repoBase(url) {
+  const m = String(url || "").match(/^https?:\/\/(www\.)?github\.com\/([\w.-]+)\/([\w.-]+)/i);
+  return m ? `https://github.com/${m[2]}/${m[3].replace(/\.git$/, "")}` : null;
+}
+
+// AI 도구 원형 마크 색 — 도구 이름으로 고정된 저채도 색
+function toolColor(t) {
+  let h = 0;
+  for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return `hsl(${h} 32% 38%)`;
+}
+
 function copyText(text, setCopied, key) {
   try { navigator.clipboard.writeText(text); } catch { /* 클립보드 미지원 시 무시 */ }
   setCopied(key);
@@ -753,25 +844,28 @@ function Spotlight({ fill = "white", style }) {
   );
 }
 
-function Feed({ list, q, setQ, cat, setCat, cats, onOpen, onLike, liked, onSave, saved, total, featured }) {
+function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, onOpen, onLike, liked, onSave, saved, total, featured, firstIds }) {
   const chips = ["전체", ...cats];
+  const toolMode = tool !== "전체";
+  const showFeat = featured && !toolMode && cat === "전체" && !q;
+  const grid = list.filter((p) => !showFeat || p.id !== featured.id);
   return (
     <div>
       <section style={S.hero} className="rise" >
         <h1 style={S.h1} className="rise-1">내가 만든 거,<br /><em style={S.em} className="hl-sweep">일단 자랑부터.</em></h1>
         <p style={S.heroP} className="rise-2">
-          바이브 코딩 작품을 무대에 올리고, 서로 데모를 써보고, 오픈소스로 가져가세요. 전부 무료예요.
+          AI로 만든 작품을 무대에 올리고, 어떤 도구로 어떻게 만들었는지까지 나눠요. 써보고 후기를 남기고, 코드는 가져가세요.
         </p>
         <div className="rise-3">
           <div style={S.searchWrap}>
             <MagnifyingGlass size={16} color={C.muted} style={S.searchIcon} aria-hidden="true" />
-            <input style={S.search} type="search" enterKeyHint="search" placeholder="검색: 자동화, 대시보드, n8n…" aria-label="작품 검색"
+            <input style={S.search} type="search" enterKeyHint="search" placeholder="검색: 가계부, 받아쓰기, Cursor…" aria-label="작품 검색"
               value={q} onChange={(e) => setQ(e.target.value)} />
             {q && (
               <button onClick={() => setQ("")} style={S.searchClear} className="chip" aria-label="검색어 지우기"><X size={13} /></button>
             )}
           </div>
-          <div style={S.cats}>
+          <div style={S.cats} role="group" aria-label="용도">
             {chips.map((c) => (
               <button key={c} onClick={() => setCat(c)} className="chip" aria-pressed={cat === c}
                 style={{ ...S.catChip, ...(cat === c ? S.catChipActive : {}) }}>
@@ -779,10 +873,24 @@ function Feed({ list, q, setQ, cat, setCat, cats, onOpen, onLike, liked, onSave,
               </button>
             ))}
           </div>
+          <label style={S.toolSel}>
+            <span>만든 AI</span>
+            <select value={tool} onChange={(e) => setTool(e.target.value)} style={S.toolSelect}>
+              <option value="전체">전체</option>
+              {toolOptions.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
         </div>
       </section>
 
-      {featured && (
+      {toolMode && (
+        <div style={S.toolHead} className="rise-2">
+          <h2 style={S.toolH2}><Sparkle size={18} weight="fill" color={C.accentDark} aria-hidden="true" /> {tool}로 만든 작품 {list.length}개</h2>
+          <button className="chip" style={S.catChip} onClick={() => setTool("전체")}>모든 도구 보기</button>
+        </div>
+      )}
+
+      {showFeat && (
         <section style={S.featWrap} className="rise-2">
           <div style={S.featLabel}>이번 주의 무대</div>
           <a href={`/?p=${featured.id}`} style={{ ...S.featCard, color: "inherit", textDecoration: "none" }}
@@ -798,12 +906,13 @@ function Feed({ list, q, setQ, cat, setCat, cats, onOpen, onLike, liked, onSave,
               <div style={{ ...S.builderRow, ...S.featBuilderStage }}>@{featured.builder} · {featured.cat}</div>
               <h2 style={{ ...S.featTitle, ...S.featTitleStage, ...(featured.thumb ? {} : S.featTitleFull) }}>{featured.title}</h2>
               <p style={{ ...S.featDesc, ...S.featDescStage }}>{featured.story}</p>
+              {howLine(featured) && <p style={{ ...S.featDesc, ...S.featDescStage, fontSize: 14, fontWeight: 500 }}>{howLine(featured)}</p>}
               {featured.featured_note && (
                 <p style={{ ...S.featNote, ...S.featNoteStage }}>“{featured.featured_note}” <span style={{ ...S.featNoteBy, ...S.featNoteByStage }}>- 운영자 코멘트</span></p>
               )}
               <span style={{ ...S.featMeta, ...S.featMetaStage }}>
-                <span style={S.metaItem}><Heart size={13} weight="fill" /> {featured.likes}</span>
-                <span style={S.metaItem}><ChatCircle size={13} weight="fill" /> {featured.comments}</span>
+                <span style={S.metaItem}><Heart size={13} weight="fill" /> 공감 {featured.likes}</span>
+                <span style={S.metaItem}><ChatCircle size={13} weight="fill" /> 후기 {featured.comments}</span>
                 <span style={S.metaItem}><Play size={13} weight="fill" /> {featured.demo_clicks || 0}</span>
               </span>
             </div>
@@ -812,17 +921,16 @@ function Feed({ list, q, setQ, cat, setCat, cats, onOpen, onLike, liked, onSave,
       )}
 
       <section style={S.grid}>
-        {/* 무대에 오른 작품은 그리드에서 제외 — 같은 작품이 연달아 두 번 보이는 것 방지 */}
-        {list.filter((p) => !featured || p.id !== featured.id).map((p, i) => (
+        {grid.map((p, i) => (
           <Card key={p.id} p={p} i={i} onOpen={onOpen} onLike={onLike} isLiked={!!liked[p.id]}
-            onSave={onSave} isSaved={!!saved[p.id]} />
+            onSave={onSave} isSaved={!!saved[p.id]} isFirst={firstIds.has(p.id)} />
         ))}
         {list.length === 0 && (
           <div style={{ ...S.empty, gridColumn: "1 / -1" }}>
-            조건에 맞는 작품이 없습니다.
-            {(q || cat !== "전체") && (
+            {toolMode ? `아직 ${tool}로 만든 작품이 없습니다. 첫 번째 주인공이 되어보세요.` : "조건에 맞는 작품이 없습니다."}
+            {(q || cat !== "전체" || toolMode) && (
               <div style={{ marginTop: 14 }}>
-                <button className="chip" style={S.catChip} onClick={() => { setQ(""); setCat("전체"); }}>검색·필터 초기화</button>
+                <button className="chip" style={S.catChip} onClick={() => { setQ(""); setCat("전체"); setTool("전체"); }}>검색과 필터 초기화</button>
               </div>
             )}
           </div>
@@ -837,7 +945,7 @@ const FANCY_HOVER = typeof window !== "undefined"
   && window.matchMedia("(hover: hover)").matches
   && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved }) {
+function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved, isFirst }) {
   const [burst, setBurst] = useState(false);
   const cardRef = useRef(null);
   const onMove = (e) => {
@@ -859,6 +967,9 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved }) {
     onLike(p.id);
   };
   const doSave = (e) => { e.stopPropagation(); onSave(p.id); };
+  const hs = heads(p, isFirst).slice(0, 2); // 카드엔 말머리 최대 2개
+  const how = howLine(p);
+  const quiet = !p.likes && !p.comments;
   return (
     <article ref={cardRef} onMouseMove={onMove} onMouseLeave={onLeave}
       style={{ ...S.card, animationDelay: `${Math.min(i, 8) * 70}ms`, position: "relative" }} className="card card-rise">
@@ -866,44 +977,47 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved }) {
       <a href={`/?p=${p.id}`} style={S.cardLink} onClick={(e) => { e.preventDefault(); onOpen(p); }}>
         <div style={{ ...S.cardThumb, background: p.thumb ? thumbGrad(p.hue) : coverGrad(p.hue) }}>
           {p.thumb && <img src={p.thumb} alt={p.title} style={S.thumbImg} loading="lazy" />}
-          <span style={S.thumbCat}>{p.cat}</span>
           {/* 썸네일이 없으면 제목 포스터 — 작품마다 다른 색 무대 위에 제목이 조명을 받는다 */}
           {!p.thumb && <span style={{ ...S.coverTitle, color: coverInk(p.hue) }} aria-hidden="true">{p.title}</span>}
-          {p.github
-            ? <span style={S.freeBadge}>오픈소스</span>
-            : <span style={S.viewBadge}>구경용 공개</span>}
+          {hs.length > 0 && (
+            <span style={S.heads}>{hs.map((h) => <span key={h} style={{ ...S.head, ...(h === "첫 작품" ? S.headFirst : {}) }}>{h}</span>)}</span>
+          )}
         </div>
         <div style={S.cardBody}>
-          <div style={S.builderRow}>@{p.builder}</div>
+          <div style={S.builderRow}>@{p.builder} · {p.cat}</div>
           <h3 style={S.cardTitle}>{p.title}</h3>
           <p style={S.cardDesc}>{p.story}</p>
-          <div style={S.tagRow}>{p.stacks.map((s) => <span key={s} style={S.tag}>{s}</span>)}</div>
+          {how && <div style={S.howRow}><Sparkle size={14} weight="fill" color={C.accentDark} aria-hidden="true" /><span>{how}</span></div>}
         </div>
       </a>
       <div style={S.cardFoot}>
         <div style={S.footLeft}>
-          <button className="reactBtn" aria-pressed={isLiked} aria-label={isLiked ? `좋아요 취소 (현재 ${p.likes}개)` : `좋아요 (현재 ${p.likes}개)`}
+          <button className="reactBtn" aria-pressed={isLiked} aria-label={isLiked ? `공감 취소 (현재 ${p.likes}개)` : `공감하기 (현재 ${p.likes}개)`}
             style={{ ...S.reactBtn, color: isLiked ? C.accentDark : C.sub, fontWeight: isLiked ? 700 : 600 }} onClick={doLike}>
             <span style={{ position: "relative", display: "inline-flex" }}>
               <Heart size={15} weight={isLiked ? "fill" : "regular"} />
               {burst && <span style={S.heartBurst} className="burst"><Heart size={15} weight="fill" /></span>}
-            </span> {p.likes}
+            </span> {p.likes ? `공감 ${p.likes}` : "공감"}
           </button>
           <button className="reactBtn" aria-pressed={isSaved} aria-label={isSaved ? "보관함에서 빼기" : "보관함에 담기"} title={isSaved ? "보관함에서 빼기" : "보관함에 담기"}
             style={{ ...S.reactBtn, color: isSaved ? C.accentDark : C.sub, fontWeight: isSaved ? 700 : 600 }} onClick={doSave}>
             <BookmarkSimple size={15} weight={isSaved ? "fill" : "regular"} /> 보관
           </button>
         </div>
-        <span style={S.meta} aria-label={`댓글 ${p.comments}개, 데모 체험 ${p.demo_clicks || 0}회`}>
-          <span style={S.metaItem} aria-hidden="true"><ChatCircle size={13} /> {p.comments}</span>
-          <span style={S.metaItem} aria-hidden="true"><Play size={13} /> {p.demo_clicks || 0}</span>
-        </span>
+        {quiet
+          ? <span style={S.firstNudge}>첫 후기를 남겨주세요</span>
+          : (
+            <span style={S.meta} aria-label={`후기 ${p.comments}개, 데모 체험 ${p.demo_clicks || 0}회`}>
+              <span style={S.metaItem} aria-hidden="true"><ChatCircle size={13} /> {p.comments}</span>
+              <span style={S.metaItem} aria-hidden="true"><Play size={13} /> {p.demo_clicks || 0}</span>
+            </span>
+          )}
       </div>
     </article>
   );
 }
 
-function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse }) {
+function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse, firstIds }) {
   return (
     <div className="rise">
       <h1 style={S.formH1} className="rise-1">보관함</h1>
@@ -919,7 +1033,7 @@ function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse }) {
         <section style={S.grid}>
           {list.map((p, i) => (
             <Card key={p.id} p={p} i={i} onOpen={onOpen} onLike={onLike} isLiked={!!liked[p.id]}
-              onSave={onSave} isSaved={!!saved[p.id]} />
+              onSave={onSave} isSaved={!!saved[p.id]} isFirst={firstIds.has(p.id)} />
           ))}
         </section>
       )}
@@ -927,7 +1041,7 @@ function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse }) {
   );
 }
 
-function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved, isOwner }) {
+function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved, isOwner, isFirst, onTool, onEdit }) {
   const isLiked = !!liked[p.id];
   // 탭 제목·브라우저 기록에 작품 이름이 남도록
   useEffect(() => {
@@ -935,33 +1049,41 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
     document.title = `${p.title} · 바이브스테이지`;
     return () => { document.title = prev; };
   }, [p.title]);
-  const [showCmt, setShowCmt] = useState(false);
   const [draft, setDraft] = useState("");
+  const [kind, setKind] = useState(null);
   const [copied, setCopied] = useState("");
   const cmtRef = useRef(null);
 
   const openComment = () => {
-    setShowCmt(true);
     setTimeout(() => cmtRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
     setTimeout(() => cmtRef.current?.focus(), 200);
   };
   const submit = () => {
     if (!draft.trim()) return;
-    onComment(p.id, draft.trim());
+    onComment(p.id, draft.trim(), kind);
     setDraft("");
+    setKind(null);
   };
 
-  // 데스크톱: 본문(위·아래) | 사이드바 2단. 모바일: 소개 → 사이드바 정보 → 스택·댓글 순서로 한 줄.
-  // (예전엔 모바일에서 사이드바가 맨 위로 올라가 제목이 750px 아래에 묻혔다)
+  const tools = arr(p.ai_tools);
+  const making = MAKING_QS.filter(([k]) => (p.making?.[k] || "").trim());
+  const facts = [["코딩 경험", p.experience], ["걸린 시간", p.build_time], ["단계", p.stage]].filter(([, v]) => v);
+  const stacks = arr(p.stacks);
+  const envs = arr(p.env_vars);
+  const hasHow = tools.length || facts.length || p.prompt || stacks.length;
+  const hs = heads(p, isFirst);
+  const repo = repoBase(p.github);
+
+  // 데스크톱: 본문(위·아래) | 사이드바 2단. 모바일: 소개 → 만든 방법 → 제작기 → 후기 → 가져가기 → 기타 정보 한 줄.
   const gridStyle = isMobile ? S.detailStack : S.detailGrid;
   const asideStyle = isMobile
-    ? { ...S.buyBox, position: "static", top: "auto", boxShadow: "none", order: 1, padding: 18 }
+    ? { ...S.buyBox, position: "static", top: "auto", boxShadow: "none", order: 3, padding: 18 }
     : { ...S.buyBox, gridColumn: 2, gridRow: "1 / span 2" };
 
   const demoLink = (style, freePill) => (
     <a href={p.demo} target="_blank" rel="noreferrer" style={style} className="cta"
       onClick={() => onTrack(p, "demo")}>
-      <Play size={15} weight="fill" /> 라이브 데모 체험 <ArrowSquareOut size={14} aria-hidden="true" />
+      <Play size={15} weight="fill" /> 데모 써보기 <ArrowSquareOut size={14} aria-hidden="true" />
       {freePill && <span style={S.freePill}>무료</span>}
       <span className="sr-only">(새 탭에서 열림)</span>
     </a>
@@ -969,8 +1091,66 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
   const ghLink = (style, iconOnly) => (
     <a href={p.github} target="_blank" rel="noreferrer" style={style} className="cta"
       onClick={() => onTrack(p, "github")} aria-label={iconOnly ? "GitHub 소스 보기 (새 탭)" : undefined}>
-      <GithubLogo size={iconOnly ? 18 : 15} />{!iconOnly && <> GitHub 소스 보기 <span style={S.osPill}>오픈소스</span></>}
+      <GithubLogo size={iconOnly ? 18 : 15} />{!iconOnly && <> GitHub 소스 보기 <span style={S.osPill}>코드 공개</span></>}
     </a>
+  );
+
+  const howPanel = (
+    <section style={S.howPanel} aria-labelledby="how-h">
+      <h2 id="how-h" style={S.panelH}><Sparkle size={16} weight="fill" color={C.accentDark} aria-hidden="true" /> 만든 방법</h2>
+      {hasHow ? (
+        <>
+          {tools.length > 0 && (
+            <div style={S.toolRow}>
+              {tools.map((t) => (
+                <button key={t} className="chip" style={S.toolChip} onClick={() => onTool(t)} title={`${t}로 만든 작품 모아보기`}>
+                  <span style={{ ...S.toolDot, background: toolColor(t) }} aria-hidden="true">{t[0]}</span>{t}
+                </button>
+              ))}
+            </div>
+          )}
+          {facts.length > 0 && (
+            <div style={S.facts}>
+              {facts.map(([k, v]) => <div key={k} style={S.fact}><small style={S.factK}>{k}</small><b style={S.factV}>{v}</b></div>)}
+            </div>
+          )}
+          {p.prompt && (
+            <div style={S.promptBox}>
+              <div style={S.promptHead}>
+                <span>가장 효과 있었던 프롬프트</span>
+                <button className="chip" style={S.miniBtn} onClick={() => copyText(p.prompt, setCopied, "prompt")}>
+                  {copied === "prompt" ? <><Check size={13} /> 복사됨</> : <><Copy size={13} /> 복사</>}
+                </button>
+              </div>
+              <p style={S.promptText}>{p.prompt}</p>
+            </div>
+          )}
+          {stacks.length > 0 && <p style={S.stackLine}>기술 스택: {stacks.join(", ")}</p>}
+        </>
+      ) : (
+        <p style={S.stackLine}>아직 만든 방법이 적혀 있지 않아요.</p>
+      )}
+      {isOwner && !tools.length && (
+        <button className="chip" style={{ ...S.catChip, marginTop: 12 }} onClick={onEdit}>만든 방법 채우기</button>
+      )}
+    </section>
+  );
+
+  const takePanel = repo && (
+    <section style={S.takePanel} aria-labelledby="take-h">
+      <h2 id="take-h" style={S.panelH}><GitFork size={16} aria-hidden="true" /> 가져가서 내 걸로 만들기</h2>
+      {(p.clone_clicks || 0) > 0 && <p style={S.takeCnt}>{p.clone_clicks.toLocaleString("ko-KR")}명이 가져감</p>}
+      <div style={S.cmdRow}>
+        <code style={S.cmdText}>git clone {repo}</code>
+        <button style={S.cmdCopy} onClick={() => { copyText(`git clone ${repo}`, setCopied, "clone"); if (copied !== "clone") onTrack(p, "clone"); }}>
+          {copied === "clone" ? "복사됨" : "복사"}
+        </button>
+      </div>
+      {envs.length > 0 && (
+        <p style={S.envLine}>필요한 환경변수: {envs.map((e) => <code key={e} style={S.envCode}>{e}</code>)}</p>
+      )}
+      <p style={S.takeNote}>키 값은 직접 발급해서 넣으세요. 상업적으로 쓰려면 메이커 @{p.builder} 의 라이선스를 확인하세요.</p>
+    </section>
   );
 
   return (
@@ -984,16 +1164,21 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
               <img src={p.thumb} alt={p.title} style={S.thumbImg} />
             </div>
           )}
-          <div style={S.builderRow} className="rise-2">@{p.builder} 의 작품 · {p.cat}</div>
+          <div style={S.builderRow} className="rise-2">@{p.builder} 의 작품 · {p.cat}{p.form ? ` · ${p.form}` : ""}</div>
           <h1 style={S.detailTitle} className="rise-2">{p.title}</h1>
           <p style={S.detailDesc} className="rise-3">{p.story}</p>
+          {hs.length > 0 && (
+            <div style={{ ...S.tagRow, marginTop: 12 }}>
+              {hs.map((h) => <span key={h} style={{ ...S.head, ...(h === "첫 작품" ? S.headFirst : {}) }}>{h}</span>)}
+            </div>
+          )}
           <div style={S.reactBar} className="rise-3">
             <button className="reactBtnLg" aria-pressed={isLiked}
               style={{ ...S.reactBtnLg, background: isLiked ? C.accentDark : C.paper, color: isLiked ? "#fff" : C.ink, borderColor: isLiked ? C.accentDark : C.line }}
               onClick={() => onLike(p.id)}>
-              <Heart size={15} weight={isLiked ? "fill" : "regular"} /> 좋아요 {p.likes}
+              <Heart size={15} weight={isLiked ? "fill" : "regular"} /> 공감 {p.likes}
             </button>
-            <button className="reactBtnLg" style={S.reactBtnLg} onClick={openComment}><ChatCircle size={15} /> 댓글 {p.comments}</button>
+            <button className="reactBtnLg" style={S.reactBtnLg} onClick={openComment}><ChatCircle size={15} /> 후기 {p.comments}</button>
             <button className="reactBtnLg" aria-pressed={isSaved}
               style={{ ...S.reactBtnLg, background: isSaved ? C.accentDark : C.paper, color: isSaved ? "#fff" : C.ink, borderColor: isSaved ? C.accentDark : C.line }}
               onClick={() => onSave(p.id)}>
@@ -1003,38 +1188,75 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
               onClick={() => copyText(`${window.location.origin}/p/${p.id}`, setCopied, "link")}>
               {copied === "link" ? <><Check size={15} /> 복사됨</> : <><LinkSimple size={15} /> 링크 공유</>}
             </button>
+            {isOwner && (
+              <button className="reactBtnLg" style={S.reactBtnLg} onClick={onEdit}><PencilSimple size={15} /> 정보 보완하기</button>
+            )}
           </div>
         </div>
 
         <div style={isMobile ? { order: 2 } : { gridColumn: 1, gridRow: 2 }}>
-          <h2 style={S.secTitle}>기술 스택</h2>
-          <div style={S.tagRow}>{p.stacks.map((s) => <span key={s} style={S.tag}>{s}</span>)}</div>
+          {isMobile && howPanel}
 
-          <h2 style={S.secTitle}>댓글 {p.comments}</h2>
+          {making.length > 0 && (
+            <section style={S.makingWrap} aria-labelledby="making-h">
+              <h2 id="making-h" style={S.makingH}>제작기</h2>
+              {making.map(([k, q]) => (
+                <div key={k}>
+                  <p style={S.qText}>{q}</p>
+                  <p style={S.aText}>{p.making[k]}</p>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {p.ask && (
+            <div style={S.askBox}>
+              <small style={S.askLabel}>메이커가 묻습니다</small>
+              <p style={S.askText}>{p.ask}</p>
+            </div>
+          )}
+
+          <h2 style={S.secTitle}>후기 {p.comments}</h2>
+          <div style={S.kindRow} role="group" aria-label="후기 종류">
+            {CMT_KINDS.map(([k, label]) => (
+              <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(kind === k ? null : k)}
+                style={{ ...S.kindChip, ...(kind === k ? S.catChipActive : {}) }}>{label}</button>
+            ))}
+          </div>
           <div style={S.cmtInputRow}>
-            <input ref={cmtRef} style={{ ...S.in, flex: 1 }} value={draft} aria-label="댓글 입력"
+            <input ref={cmtRef} style={{ ...S.in, flex: 1 }} value={draft} aria-label="후기 입력"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && submit()}
-              placeholder={canWrite ? "댓글을 남겨보세요" : "댓글을 쓰려면 로그인하세요"} />
+              placeholder={canWrite ? (kind === "bug" ? "어떤 환경에서 무엇이 안 됐나요?" : kind === "idea" ? "이런 게 있으면 좋겠어요" : "써본 느낌을 남겨주세요") : "후기를 쓰려면 로그인하세요"} />
             <button onClick={submit} disabled={!draft.trim()} style={{ ...S.cta, opacity: draft.trim() ? 1 : 0.45 }} className="cta">등록</button>
           </div>
           {comments.map((c) => (
-            <div key={c.id} style={S.comment}><b>@{c.who}</b> {c.text}</div>
+            <div key={c.id} style={S.comment}>
+              <div style={S.cmtWho}>
+                <b style={{ color: C.ink }}>@{c.who}</b>
+                {c.kind && <span style={{ ...S.kindTag, ...(KIND_TONE[c.kind] || {}) }}>{KIND_LABEL[c.kind]}</span>}
+              </div>
+              {c.text}
+            </div>
           ))}
-          {comments.length === 0 && <p style={S.empty}>첫 댓글을 남겨보세요.</p>}
+          {comments.length === 0 && <p style={S.empty}>아직 후기가 없어요. 써보고 첫 후기를 남겨주세요.</p>}
+
+          {isMobile && takePanel}
         </div>
 
         <aside style={asideStyle} className="rise-2">
           {/* 모바일에선 데모·소스 버튼이 하단 고정 바로 내려간다 (엄지 닿는 곳) */}
           {!isMobile && demoLink(S.demoBtn, true)}
           {!isMobile && (p.github ? ghLink(S.ghBtn) : (
-            <div style={S.noGh}>빌더가 아직 GitHub 링크를 공개하지 않았어요.</div>
+            <div style={S.noGh}>메이커가 아직 코드를 공개하지 않았어요.</div>
           ))}
+          {!isMobile && <div style={{ marginTop: 20 }}>{howPanel}</div>}
+          {!isMobile && takePanel}
           <div style={{ ...S.clickRow, ...(isMobile ? { marginTop: 0, paddingTop: 0, borderTop: "none" } : {}) }}>
             <span style={S.clickStat}><Play size={12} /> 데모 체험 <b>{(p.demo_clicks || 0).toLocaleString("ko-KR")}</b>회</span>
             <span style={S.clickStat}><GithubLogo size={12} /> 소스 방문 <b>{(p.github_clicks || 0).toLocaleString("ko-KR")}</b>회</span>
           </div>
-          {isMobile && !p.github && <div style={S.noGh}>빌더가 아직 GitHub 링크를 공개하지 않았어요.</div>}
+          {isMobile && !p.github && <div style={S.noGh}>메이커가 아직 코드를 공개하지 않았어요.</div>}
           {/* README 배지는 작품 주인의 도구 — 방문자에겐 소음이라 주인에게만 보인다 */}
           {isOwner && (
             <div style={S.gateBox}>
@@ -1054,8 +1276,8 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
           <div style={S.gateBox}>
             <div style={S.gateLabel}>이용 안내</div>
             <div style={S.noComm}>
-              구경·데모 체험·오픈소스 활용까지 전부 <b>무료</b>입니다.
-              <b> 상업적 이용</b>은 빌더 @{p.builder} 에게 수익이 정산되는 방식으로 준비 중이에요.
+              구경, 데모 체험, 코드 활용까지 전부 <b>무료</b>입니다.
+              <b> 상업적 이용</b>은 메이커 @{p.builder} 에게 수익이 정산되는 방식으로 준비 중이에요.
             </div>
           </div>
         </aside>
@@ -1070,10 +1292,24 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
   );
 }
 
-function Share({ onSubmit, builder, cats }) {
-  const [f, setF] = useState({ title: "", cat: cats[0] || "웹앱", story: "", demo: "", github: "", sns: [""], stacks: [], thumb: "" });
+// 작품 자랑하기 + 정보 보완하기(수정) 겸용 폼. initial 이 있으면 수정 모드.
+function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady }) {
+  const editing = !!initial;
+  const [f, setF] = useState(() => ({
+    title: initial?.title || "", story: initial?.story || "", demo: initial?.demo || "",
+    cat: initial && cats.includes(initial.cat) ? initial.cat : "",
+    form: initial?.form || "",
+    ai_tools: arr(initial?.ai_tools), experience: initial?.experience || "",
+    build_time: initial?.build_time || "", stage: initial?.stage || "", prompt: initial?.prompt || "",
+    making: { why: "", stuck: "", learned: "", next: "", ...(initial?.making || {}) },
+    ask: initial?.ask || "", no_signup: !!initial?.no_signup,
+    github: initial?.github || "", env: arr(initial?.env_vars).join(", "),
+    sns: arr(initial?.sns).length ? arr(initial.sns) : [""], stacks: arr(initial?.stacks), thumb: initial?.thumb || "",
+  }));
+  const [customTool, setCustomTool] = useState("");
   const [thumbBusy, setThumbBusy] = useState(false);
   const [thumbErr, setThumbErr] = useState("");
+  const [busy, setBusy] = useState(false);
 
   // 썸네일 선택 즉시 업로드 (2MB 이하 이미지)
   const onThumbFile = async (e) => {
@@ -1091,8 +1327,8 @@ function Share({ onSubmit, builder, cats }) {
     }
     setThumbBusy(false);
   };
-  // 작성 중 새로고침·창 닫기 시 입력 유실 경고 (내용이 하나라도 있으면)
-  const dirty = !!(f.title || f.story || f.demo || f.github || f.thumb || f.stacks.length || f.sns.some(Boolean));
+  // 작성 중 새로고침·창 닫기 시 입력 유실 경고 (새 등록에서 내용이 하나라도 있으면, 수정은 항상)
+  const dirty = editing || !!(f.title || f.story || f.demo || f.github || f.thumb || f.ai_tools.length || Object.values(f.making).some(Boolean));
   useEffect(() => {
     if (!dirty) return;
     const warn = (e) => { e.preventDefault(); e.returnValue = ""; };
@@ -1101,80 +1337,213 @@ function Share({ onSubmit, builder, cats }) {
   }, [dirty]);
 
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
-  const toggleStack = (s) => setF((st) => ({ ...st, stacks: st.stacks.includes(s) ? st.stacks.filter((x) => x !== s) : [...st.stacks, s] }));
+  const pick = (k, v) => setF((s) => ({ ...s, [k]: s[k] === v ? "" : v })); // 한 번 더 누르면 해제
+  const toggleIn = (k, v) => setF((s) => ({ ...s, [k]: s[k].includes(v) ? s[k].filter((x) => x !== v) : [...s[k], v] }));
+  const setMaking = (k, v) => setF((s) => ({ ...s, making: { ...s.making, [k]: v } }));
+  const addCustomTool = () => {
+    const t = customTool.trim().slice(0, 30);
+    if (t && !f.ai_tools.includes(t)) set("ai_tools", [...f.ai_tools, t]);
+    setCustomTool("");
+  };
   const setSns = (i, v) => setF((s) => ({ ...s, sns: s.sns.map((x, idx) => idx === i ? v : x) }));
   const addSns = () => setF((s) => ({ ...s, sns: [...s.sns, ""] }));
   const removeSns = (i) => setF((s) => ({ ...s, sns: s.sns.filter((_, idx) => idx !== i) }));
+
   const demoOk = /^https?:\/\/.+\..+/.test(f.demo.trim());
-  const valid = f.title.trim() && f.story.trim() && demoOk && f.stacks.length;
+  // 환경변수는 이름만. 값처럼 생긴 것(=, 소문자, 하이픈 등)이 섞이면 저장을 막는다.
+  const envList = f.env.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+  const envBad = envList.filter((x) => !ENV_NAME.test(x));
+  const reqs = [!!f.title.trim(), !!f.story.trim(), demoOk, !!f.cat, !!f.form, f.ai_tools.length > 0];
+  const reqDone = reqs.filter(Boolean).length;
+  const valid = reqDone === reqs.length && envBad.length === 0;
+  const allTools = [...AI_TOOLS, ...f.ai_tools.filter((t) => !AI_TOOLS.includes(t))];
+
+  const submit = async () => {
+    if (!valid || busy) return;
+    const making = Object.fromEntries(Object.entries(f.making).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+    const payload = {
+      title: f.title.trim(), story: f.story.trim(), demo: f.demo.trim(), cat: f.cat, form: f.form,
+      github: f.github.trim(), sns: f.sns.map((s) => s.trim()).filter(Boolean), stacks: f.stacks,
+      ai_tools: f.ai_tools, experience: f.experience || null, build_time: f.build_time || null, stage: f.stage || null,
+      prompt: f.prompt.trim() || null, making, ask: f.ask.trim() || null, no_signup: f.no_signup,
+      env_vars: f.github.trim() ? envList : [],
+      ...(f.thumb || editing ? { thumb: f.thumb || null } : {}), // 쿼리06 실행 전에도 등록이 깨지지 않게
+      ...(editing ? {} : { builder: builder || "me" }),
+    };
+    setBusy(true);
+    await onSubmit(payload);
+    setBusy(false);
+  };
+
+  const chipGroup = (k, options, label) => (
+    <div style={S.tagRow} role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o} type="button" onClick={() => pick(k, o)} className="chip" aria-pressed={f[k] === o}
+          style={{ ...S.formChip, ...(f[k] === o ? S.catChipActive : {}) }}>{o}</button>
+      ))}
+    </div>
+  );
+
   return (
     <div style={S.formWrap} className="rise">
-      <h1 style={S.formH1} className="rise-1">작품 자랑하기</h1>
+      <h1 style={S.formH1} className="rise-1">{editing ? "작품 정보 보완하기" : "작품 자랑하기"}</h1>
       <p style={S.formSub} className="rise-2">
-        공유는 무료입니다. GitHub 링크를 남기면 <b>오픈소스</b> 배지가 붙고, 다른 회원이 소스를 가져가 쓸 수 있어요. (게시자: @{builder})
+        {editing
+          ? "만든 방법과 제작기를 채우면 구경하는 사람이 훨씬 오래 머물고 후기도 더 많이 남겨요."
+          : <>공유는 무료입니다. 필수는 6칸이고 나머지는 원하는 만큼만 적으면 돼요. (게시자: @{builder})</>}
       </p>
+      {!schemaReady && (
+        <p style={S.schemaNote}>지금은 DB 업데이트(쿼리07) 전이라 제목, 소개, 링크, 용도만 저장되고 만든 방법과 제작기는 저장되지 않아요.</p>
+      )}
+
       <div className="rise-3">
-        <Field label="제목"><input style={S.in} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder="예: 구독 해지 방어 대시보드" /></Field>
-        <Field label="카테고리"><select style={S.in} value={f.cat} onChange={(e) => set("cat", e.target.value)}>{cats.map((c) => <option key={c}>{c}</option>)}</select></Field>
-        <Field label="메이킹 스토리 (왜, 어떻게 만들었나)"><textarea style={{ ...S.in, minHeight: 90 }} value={f.story} onChange={(e) => set("story", e.target.value)} placeholder="자랑 포인트, 만든 계기, 핵심 기능을 자유롭게 적어주세요." /></Field>
-        <Field label="라이브 데모 URL (필수)">
-          <input style={{ ...S.in, borderColor: f.demo && !demoOk ? C.danger : undefined }} type="url" inputMode="url" spellCheck={false} value={f.demo}
-            aria-invalid={f.demo && !demoOk ? true : undefined} aria-describedby={f.demo && !demoOk ? "demo-err" : undefined}
-            onChange={(e) => set("demo", e.target.value)} placeholder="https://…" />
-          {f.demo && !demoOk && <span id="demo-err" style={S.errText}>올바른 URL 형식이 아닙니다.</span>}
-        </Field>
-        <Field label="GitHub 링크 (선택) - 남기면 '오픈소스' 배지가 붙어요">
-          <input style={S.in} type="url" inputMode="url" spellCheck={false} value={f.github} onChange={(e) => set("github", e.target.value)} placeholder="https://github.com/username/repo" />
-        </Field>
-        <Field label="썸네일 스크린샷 (권장 1200×630 · 2MB 이하 · 카톡/SNS 공유 미리보기에 사용)">
-          <input type="file" accept="image/*" onChange={onThumbFile} style={S.in} disabled={thumbBusy} />
-          {thumbBusy && <span style={S.note}>업로드 중…</span>}
-          {thumbErr && <span style={S.errText}>{thumbErr}</span>}
-          {f.thumb && (
-            <div style={S.thumbPreviewWrap}>
-              <img src={f.thumb} alt="썸네일 미리보기" style={S.thumbPreview} />
-              <button className="chip" style={S.delCancel} onClick={() => set("thumb", "")}>제거</button>
+        <section style={S.formSec}>
+          <h2 style={S.formSecH}>작품 <small style={S.formSecSmall}>필수</small></h2>
+          <Field label="제목"><input style={S.in} value={f.title} maxLength={60} onChange={(e) => set("title", e.target.value)} placeholder="예: 영단어 받아쓰기 게임" /></Field>
+          <Field label="한 줄 소개" hint="카드에 그대로 나가요">
+            <input style={S.in} value={f.story} maxLength={editing ? undefined : 80} onChange={(e) => set("story", e.target.value)} placeholder="누구의 어떤 불편을 덜어주나요?" />
+          </Field>
+          <Field label="라이브 데모 주소">
+            <input style={{ ...S.in, borderColor: f.demo && !demoOk ? C.danger : undefined }} type="url" inputMode="url" spellCheck={false} value={f.demo}
+              aria-invalid={f.demo && !demoOk ? true : undefined} aria-describedby={f.demo && !demoOk ? "demo-err" : undefined}
+              onChange={(e) => set("demo", e.target.value)} placeholder="https://…" />
+            {f.demo && !demoOk && <span id="demo-err" style={S.errText}>https:// 로 시작하는 주소를 넣어주세요.</span>}
+          </Field>
+          <Field label="용도" as="div">{chipGroup("cat", cats, "용도")}</Field>
+          <Field label="형태" as="div">{chipGroup("form", FORMS, "형태")}</Field>
+          <Field label="썸네일 (선택)" hint="1200×630 권장, 2MB 이하. 카톡 공유 미리보기에도 쓰여요">
+            <input type="file" accept="image/*" onChange={onThumbFile} style={S.in} disabled={thumbBusy} />
+            {thumbBusy && <span style={S.note}>업로드 중…</span>}
+            {thumbErr && <span style={S.errText}>{thumbErr}</span>}
+            {f.thumb && (
+              <div style={S.thumbPreviewWrap}>
+                <img src={f.thumb} alt="썸네일 미리보기" style={S.thumbPreview} />
+                <button type="button" className="chip" style={S.delCancel} onClick={() => set("thumb", "")}>제거</button>
+              </div>
+            )}
+          </Field>
+        </section>
+
+        <section style={S.formSec}>
+          <h2 style={S.formSecH}>만든 방법 <small style={S.formSecSmall}>AI만 필수</small></h2>
+          <p style={S.formHint}>구경하는 사람이 제일 궁금해하는 부분이에요.</p>
+          <Field label="만든 AI" hint="여러 개 고를 수 있어요" as="div">
+            <div style={S.tagRow} role="group" aria-label="만든 AI">
+              {allTools.map((t) => (
+                <button key={t} type="button" onClick={() => toggleIn("ai_tools", t)} className="chip" aria-pressed={f.ai_tools.includes(t)}
+                  style={{ ...S.formChip, ...(f.ai_tools.includes(t) ? S.catChipActive : {}) }}>{t}</button>
+              ))}
             </div>
-          )}
-        </Field>
-        <Field label="SNS">
-          {f.sns.map((url, i) => (
-            <div key={i} style={S.snsRow}>
-              <input style={{ ...S.in, flex: 1 }} type="url" inputMode="url" spellCheck={false} value={url} onChange={(e) => setSns(i, e.target.value)} placeholder="https://x.com/… 인스타·유튜브 등" />
-              {f.sns.length > 1 && (
-                <button onClick={() => removeSns(i)} style={S.snsDel} className="chip" aria-label="삭제"><X size={13} /></button>
-              )}
+            <div style={{ ...S.snsRow, marginTop: 8 }}>
+              <input style={{ ...S.in, flex: 1 }} value={customTool} maxLength={30} aria-label="목록에 없는 AI 도구 이름"
+                onChange={(e) => setCustomTool(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); addCustomTool(); } }}
+                placeholder="목록에 없으면 직접 입력 (예: Windsurf)" />
+              <button type="button" onClick={addCustomTool} disabled={!customTool.trim()} style={S.snsAdd} className="chip">추가</button>
             </div>
+          </Field>
+          <Field label="코딩 경험" as="div">{chipGroup("experience", EXPERIENCES, "코딩 경험")}</Field>
+          <Field label="걸린 시간" as="div">{chipGroup("build_time", BUILD_TIMES, "걸린 시간")}</Field>
+          <Field label="단계" as="div">{chipGroup("stage", STAGES, "단계")}</Field>
+          <details style={S.fold} open={!!f.prompt}>
+            <summary style={S.foldSum}>가장 효과 있었던 프롬프트 (선택)</summary>
+            <textarea style={{ ...S.in, minHeight: 84, marginTop: 10 }} value={f.prompt} maxLength={2000} aria-label="가장 효과 있었던 프롬프트"
+              onChange={(e) => set("prompt", e.target.value)} placeholder="그대로 복사해서 써볼 수 있게 적어주세요. 개인정보나 키는 빼고요." />
+          </details>
+        </section>
+
+        <section style={S.formSec}>
+          <h2 style={S.formSecH}>제작기 <small style={S.formSecSmall}>선택, 원하는 질문만</small></h2>
+          <p style={S.formHint}>하나도 안 써도 올릴 수 있어요. 한 줄이라도 쓰면 후기가 훨씬 많이 달려요.</p>
+          {MAKING_QS.map(([k, q]) => (
+            <details key={k} style={S.fold} open={!!f.making[k]}>
+              <summary style={S.foldSum}>{q}</summary>
+              <textarea style={{ ...S.in, minHeight: 84, marginTop: 10 }} value={f.making[k]} maxLength={1500} aria-label={q}
+                onChange={(e) => setMaking(k, e.target.value)} />
+            </details>
           ))}
-          <button onClick={addSns} style={S.snsAdd} className="chip">+ SNS 추가</button>
-        </Field>
-        <Field label="기술 스택">
-          <div style={S.tagRow}>{STACKS.map((s) => (
-            <button key={s} onClick={() => toggleStack(s)} className="chip" aria-pressed={f.stacks.includes(s)} style={{ ...S.catChip, ...(f.stacks.includes(s) ? S.catChipActive : {}) }}>{s}</button>
-          ))}</div>
-        </Field>
-        <button disabled={!valid || thumbBusy} onClick={() => onSubmit({
-          title: f.title.trim(), cat: f.cat, story: f.story.trim(), demo: f.demo.trim(),
-          github: f.github.trim(), sns: f.sns.map((s) => s.trim()).filter(Boolean),
-          stacks: f.stacks, builder: builder || "me",
-          ...(f.thumb ? { thumb: f.thumb } : {}), // 쿼리06 실행 전에도 등록이 깨지지 않게 값 있을 때만 포함
-        })} style={{ ...S.cta, width: "100%", marginTop: 8, opacity: (valid && !thumbBusy) ? 1 : 0.45 }} className="cta">무대에 올리기</button>
+        </section>
+
+        <section style={S.formSec}>
+          <h2 style={S.formSecH}>피드백과 공개 <small style={S.formSecSmall}>선택</small></h2>
+          <Field label="써본 분께 묻고 싶은 것 하나" hint={'적으면 "피드백 환영"이 붙어요'}>
+            <input style={S.in} value={f.ask} maxLength={200} onChange={(e) => set("ask", e.target.value)} placeholder="예: 아이가 혼자 쓰기에 글씨 크기가 괜찮나요?" />
+          </Field>
+          <label style={S.checkRow}>
+            <input type="checkbox" checked={f.no_signup} onChange={(e) => set("no_signup", e.target.checked)} style={S.checkbox} />
+            가입 없이 바로 써볼 수 있어요
+          </label>
+          <Field label="GitHub 주소" hint={'적으면 "코드 공개"가 붙고 가져가기 안내가 생겨요'}>
+            <input style={S.in} type="url" inputMode="url" spellCheck={false} value={f.github} onChange={(e) => set("github", e.target.value)} placeholder="https://github.com/username/repo" />
+          </Field>
+          {f.github.trim() && (
+            <Field label="필요한 환경변수 이름" hint="쉼표로 구분">
+              <input style={{ ...S.in, borderColor: envBad.length ? C.danger : undefined }} value={f.env} spellCheck={false} autoCapitalize="characters"
+                aria-invalid={envBad.length ? true : undefined}
+                onChange={(e) => set("env", e.target.value)} placeholder="예: OPENAI_API_KEY, SUPABASE_URL" />
+              {envBad.length
+                ? <span style={S.errText}>이름만 적어주세요(대문자, 숫자, _). 확인이 필요한 항목: {envBad.slice(0, 3).join(", ")}</span>
+                : <span style={S.warnText}>키 값은 절대 적지 마세요. 이름만 공개됩니다.</span>}
+            </Field>
+          )}
+          <details style={S.fold} open={f.sns.some(Boolean) || f.stacks.length > 0}>
+            <summary style={S.foldSum}>SNS, 기술 스택 더 적기</summary>
+            <div style={{ marginTop: 12 }}>
+              <Field label="SNS" as="div">
+                {f.sns.map((url, i) => (
+                  <div key={i} style={S.snsRow}>
+                    <input style={{ ...S.in, flex: 1 }} type="url" inputMode="url" spellCheck={false} value={url} aria-label={`SNS 주소 ${i + 1}`} onChange={(e) => setSns(i, e.target.value)} placeholder="https://x.com/… 인스타, 유튜브 등" />
+                    {f.sns.length > 1 && (
+                      <button type="button" onClick={() => removeSns(i)} style={S.snsDel} className="chip" aria-label="삭제"><X size={13} /></button>
+                    )}
+                  </div>
+                ))}
+                <button type="button" onClick={addSns} style={S.snsAdd} className="chip">+ SNS 추가</button>
+              </Field>
+              <Field label="기술 스택" as="div">
+                <div style={S.tagRow}>{STACKS.map((s) => (
+                  <button key={s} type="button" onClick={() => toggleIn("stacks", s)} className="chip" aria-pressed={f.stacks.includes(s)} style={{ ...S.formChip, ...(f.stacks.includes(s) ? S.catChipActive : {}) }}>{s}</button>
+                ))}</div>
+              </Field>
+            </div>
+          </details>
+        </section>
+
+        <div style={S.submitBar}>
+          <div style={S.progRow}>
+            <span style={S.progTrack}><span style={{ ...S.progFill, width: `${(reqDone / reqs.length) * 100}%` }} /></span>
+            <span>필수 {reqDone}/{reqs.length}</span>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            {editing && <button type="button" onClick={onCancel} style={{ ...S.delCancel, padding: "12px 16px", fontSize: 15 }} className="chip">취소</button>}
+            <button disabled={!valid || thumbBusy || busy} onClick={submit}
+              style={{ ...S.cta, flex: 1, padding: "12px 16px", fontSize: 15, ...((valid && !thumbBusy && !busy) ? {} : S.ctaOff) }} className="cta">
+              {busy ? "저장 중…" : editing ? "저장하기" : "무대에 올리기"}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-function Field({ label, children }) {
-  return <label style={S.field}><span style={S.fieldLabel}>{label}</span>{children}</label>;
+function Field({ label, hint, children, as }) {
+  const Tag = as || "label";
+  return (
+    <Tag style={S.field}>
+      <span style={S.fieldLabel}>{label}{hint && <em style={S.fieldHint}>{hint}</em>}</span>
+      {children}
+    </Tag>
+  );
 }
 
-function Mine({ items, username, onShare }) {
+function Mine({ items, username, onShare, onEdit, onOpen }) {
   const mine = items.filter((p) => p.builder === username);
   return (
     <div style={S.formWrap} className="rise">
       <h1 style={S.formH1} className="rise-1">내 작품</h1>
       <p style={S.formSub} className="rise-2">
-        다른 회원들이 내 작품을 얼마나 써봤는지 확인하세요. 데모 체험·소스 방문이 실시간으로 집계됩니다.
+        다른 회원들이 내 작품을 얼마나 써봤는지 확인하세요. 만든 방법과 제작기를 채우면 후기가 더 많이 달려요.
       </p>
       {mine.length === 0 ? (
         <div style={S.empty}>
@@ -1187,17 +1556,24 @@ function Mine({ items, username, onShare }) {
         : mine.map((p) => (
           <div key={p.id} style={S.msgCard}>
             <div style={S.msgHead}>
-              <b>{p.title}</b>
+              <button className="link" style={S.mineTitle} onClick={() => onOpen(p)}>{p.title}</button>
               {p.github
-                ? <span style={S.statusChip}>오픈소스</span>
+                ? <span style={S.statusChip}>코드 공개</span>
                 : <span style={S.statusChipPend}>구경용 공개</span>}
             </div>
+            {!arr(p.ai_tools).length && (
+              <p style={S.mineHint}>아직 만든 방법이 비어 있어요. 어떤 AI로 만들었는지만 적어도 카드에 표시됩니다.</p>
+            )}
             <div style={S.mineStats}>
               <span style={S.mineStat}><Play size={12} /> 데모 체험 <b>{(p.demo_clicks || 0).toLocaleString("ko-KR")}</b>회</span>
               <span style={S.mineStat}><GithubLogo size={12} /> 소스 방문 <b>{(p.github_clicks || 0).toLocaleString("ko-KR")}</b>회</span>
-              <span style={S.mineStat}><Heart size={12} /> 좋아요 <b>{p.likes}</b></span>
-              <span style={S.mineStat}><ChatCircle size={12} /> 댓글 <b>{p.comments}</b></span>
+              <span style={S.mineStat}><GitFork size={12} /> 가져감 <b>{(p.clone_clicks || 0).toLocaleString("ko-KR")}</b>회</span>
+              <span style={S.mineStat}><Heart size={12} /> 공감 <b>{p.likes}</b></span>
+              <span style={S.mineStat}><ChatCircle size={12} /> 후기 <b>{p.comments}</b></span>
             </div>
+            <button className="chip" style={{ ...S.catChip, marginTop: 14 }} onClick={() => onEdit(p)}>
+              <PencilSimple size={13} style={{ verticalAlign: "-2px" }} /> 정보 보완하기
+            </button>
           </div>
         ))}
     </div>
@@ -1535,6 +1911,68 @@ input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webki
 `;
 
 const S = {
+  // ── 첫 묶음: 분류, 만든 방법, 제작기, 후기 종류 ──
+  heads: { position: "absolute", top: 12, right: 12, display: "flex", gap: 5, zIndex: 2 },
+  head: { display: "inline-block", background: "rgba(253,252,250,.94)", border: `1px solid ${C.line}`, color: C.ink, padding: "2px 8px", borderRadius: 6, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap" },
+  headFirst: { background: C.ink, color: "#fff", borderColor: C.ink },
+  howRow: { display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 500, color: C.ink },
+  firstNudge: { fontSize: 12.5, color: C.accentDark, fontWeight: 500 },
+  toolSel: { display: "inline-flex", alignItems: "center", gap: 8, marginTop: 14, fontSize: 13, color: C.sub },
+  toolSelect: { padding: "7px 10px", border: `1px solid ${C.line}`, borderRadius: 8, background: C.paper, fontSize: 13.5, color: C.ink, minHeight: 36 },
+  toolHead: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", margin: "8px 0 20px" },
+  toolH2: { fontSize: 20, fontWeight: 600, letterSpacing: "-.02em", margin: 0, display: "inline-flex", alignItems: "center", gap: 8, color: C.ink },
+  howPanel: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 14, padding: "16px 16px 14px", margin: "4px 0 8px" },
+  panelH: { fontSize: 15, fontWeight: 600, margin: "0 0 12px", display: "flex", alignItems: "center", gap: 6, color: C.ink },
+  toolRow: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 },
+  toolChip: { display: "inline-flex", alignItems: "center", gap: 6, background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 999, padding: "5px 11px 5px 5px", fontSize: 13, fontWeight: 600, color: C.ink, cursor: "pointer", minHeight: 32 },
+  toolDot: { width: 20, height: 20, borderRadius: "50%", display: "inline-grid", placeItems: "center", color: "#fff", fontSize: 10.5, fontWeight: 700 },
+  facts: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(88px, 1fr))", gap: 8, marginBottom: 12 },
+  fact: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 10px" },
+  factK: { display: "block", fontSize: 11.5, color: C.muted },
+  factV: { fontSize: 14, fontWeight: 600, color: C.ink },
+  promptBox: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 10, padding: "10px 12px" },
+  promptHead: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, color: C.muted, gap: 8 },
+  promptText: { margin: "6px 0 0", fontSize: 14, lineHeight: 1.6, color: C.ink, whiteSpace: "pre-line" },
+  miniBtn: { background: "none", border: "none", color: C.accentDark, fontSize: 12.5, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, padding: "6px 4px", margin: "-6px -4px" },
+  stackLine: { fontSize: 12.5, color: C.muted, margin: "10px 0 0" },
+  makingWrap: { margin: "28px 0 8px" },
+  makingH: { fontSize: 19, fontWeight: 600, letterSpacing: "-.02em", margin: "0 0 4px", color: C.ink },
+  qText: { fontSize: 13.5, fontWeight: 600, color: C.accentDark, margin: "16px 0 4px" },
+  aText: { fontSize: 15.5, lineHeight: 1.7, color: C.ink, margin: 0, whiteSpace: "pre-line", maxWidth: "68ch" },
+  askBox: { background: "#EEF1F4", border: `1px solid ${C.accentTint}`, borderRadius: 14, padding: "14px 16px", margin: "28px 0 0" },
+  askLabel: { fontSize: 12, fontWeight: 600, color: C.accentDark },
+  askText: { margin: "4px 0 0", fontSize: 16, fontWeight: 600, letterSpacing: "-.01em", color: C.ink, lineHeight: 1.5 },
+  kindRow: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 },
+  kindChip: { background: C.paper, borderWidth: 1, borderStyle: "solid", borderColor: C.line, padding: "6px 11px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: C.sub, minHeight: 34 },
+  cmtWho: { display: "flex", alignItems: "center", gap: 6, marginBottom: 4, fontSize: 13 },
+  kindTag: { fontSize: 11, fontWeight: 600, padding: "1px 6px", borderRadius: 5, background: C.chip, color: C.sub },
+  takePanel: { border: `1px solid ${C.line}`, borderRadius: 14, padding: "16px 16px 14px", margin: "24px 0 8px", background: C.paper },
+  takeCnt: { fontSize: 12.5, color: C.muted, margin: "-6px 0 10px" },
+  cmdRow: { display: "flex", alignItems: "center", gap: 8, background: C.ink, borderRadius: 10, padding: "6px 6px 6px 12px" },
+  cmdText: { flex: 1, minWidth: 0, color: "#F7F4EF", fontSize: 12.5, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  cmdCopy: { flex: "none", background: "rgba(255,255,255,.12)", border: "none", color: "#fff", fontSize: 12.5, fontWeight: 600, borderRadius: 7, padding: "7px 11px", cursor: "pointer" },
+  envLine: { fontSize: 12.5, color: C.sub, margin: "10px 0 0", lineHeight: 2 },
+  envCode: { background: C.chip, borderRadius: 5, padding: "2px 6px", fontSize: 12, color: C.ink, marginLeft: 4 },
+  takeNote: { fontSize: 12, color: C.muted, margin: "8px 0 0", lineHeight: 1.5 },
+  formSec: { borderTop: `1px solid ${C.line}`, paddingTop: 22, marginTop: 8, marginBottom: 8 },
+  formSecH: { fontSize: 17, fontWeight: 600, margin: "0 0 14px", display: "flex", justifyContent: "space-between", alignItems: "baseline", color: C.ink, letterSpacing: "-.015em" },
+  formSecSmall: { fontSize: 12.5, fontWeight: 500, color: C.muted },
+  formHint: { fontSize: 13, color: C.muted, margin: "-8px 0 14px" },
+  fieldHint: { fontStyle: "normal", fontWeight: 500, color: C.accentDark, fontSize: 12, marginLeft: 6 },
+  formChip: { background: C.paper, borderWidth: 1, borderStyle: "solid", borderColor: C.line, padding: "7px 12px", borderRadius: 8, fontSize: 13.5, cursor: "pointer", color: C.sub, minHeight: 36 },
+  fold: { border: `1px solid ${C.line}`, borderRadius: 10, padding: "11px 14px", marginBottom: 8, background: C.paper },
+  foldSum: { cursor: "pointer", fontSize: 14.5, color: C.ink, fontWeight: 500 },
+  checkRow: { display: "flex", alignItems: "center", gap: 10, fontSize: 14.5, color: C.ink, marginBottom: 18, cursor: "pointer", minHeight: 36 },
+  checkbox: { width: 18, height: 18, accentColor: C.accentDark, margin: 0 },
+  warnText: { color: C.muted, fontSize: 12, marginTop: 5, display: "block" },
+  schemaNote: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 10, padding: "10px 14px", fontSize: 13, color: C.sub, margin: "-12px 0 20px", lineHeight: 1.5 },
+  submitBar: { position: "sticky", bottom: 0, background: C.bg, borderTop: `1px solid ${C.line}`, padding: "12px 0 calc(12px + env(safe-area-inset-bottom))", marginTop: 16, zIndex: 5 },
+  progRow: { display: "flex", alignItems: "center", gap: 10, fontSize: 12.5, color: C.sub, marginBottom: 10 },
+  progTrack: { flex: 1, height: 6, background: C.chip, borderRadius: 6, overflow: "hidden", display: "block" },
+  progFill: { display: "block", height: "100%", background: C.accentDark, borderRadius: 6, transition: "width .25s cubic-bezier(.2,.7,.2,1)" },
+  ctaOff: { background: "#B9C4CE", cursor: "not-allowed" },
+  mineTitle: { background: "none", border: "none", padding: 0, fontSize: 16, fontWeight: 600, color: C.ink, cursor: "pointer", textAlign: "left" },
+  mineHint: { fontSize: 13, color: C.accentDark, margin: "0 0 10px" },
   app: { minHeight: "100vh", background: C.bg, color: C.ink, fontFamily: "'Pretendard', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif", position: "relative" },
   mockBanner: { position: "relative", zIndex: 30, background: C.paperAlt, borderBottom: `1px solid ${C.line}`, color: C.sub, fontSize: 12.5, lineHeight: 1.5, padding: "9px 18px", textAlign: "center" },
   mockCode: { background: C.paper, border: `1px solid ${C.line}`, padding: "1px 6px", borderRadius: 5, fontFamily: "ui-monospace, monospace", fontSize: 12 },
@@ -1565,7 +2003,7 @@ const S = {
   search: { width: "100%", padding: "12px 44px 12px 40px", fontSize: 15, border: `1px solid ${C.line}`, borderRadius: 10, background: C.paper, display: "block" },
   searchClear: { position: "absolute", right: 7, top: "50%", transform: "translateY(-50%)", width: 30, height: 30, display: "inline-flex", alignItems: "center", justifyContent: "center", background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 8, color: C.sub, cursor: "pointer", padding: 0 },
   cats: { display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" },
-  catChip: { background: C.paper, border: `1px solid ${C.line}`, padding: "8px 14px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: C.sub, minHeight: 36 },
+  catChip: { background: C.paper, borderWidth: 1, borderStyle: "solid", borderColor: C.line, padding: "8px 14px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: C.sub, minHeight: 36 },
   catChipActive: { background: C.accentDark, color: "#fff", borderColor: C.accentDark },
 
   grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(300px,100%),1fr))", gap: 24, marginTop: 20 },

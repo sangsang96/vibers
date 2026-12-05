@@ -8,16 +8,29 @@
 import { supabase, isMock } from "./supabase";
 
 // 댓글 DB행(username) → 화면이 쓰는 형태(who)로 정규화
-const toComment = (r) => ({ id: r.id, who: r.username, text: r.text });
+const toComment = (r) => ({ id: r.id, who: r.username, text: r.text, kind: r.kind || null });
+
+// 쿼리07(schema_bundle1.sql) 실행 전이면 새 열이 없어 저장이 실패한다.
+// 그때는 예전 열만 골라 다시 저장해서, SQL 실행 전 배포에도 등록이 깨지지 않게 한다.
+const LEGACY_COLS = ["title", "cat", "story", "demo", "github", "sns", "stacks", "builder", "hue", "thumb"];
+const isMissingCol = (e) => !!e && (e.code === "PGRST204" || e.code === "42703" || /column|schema cache/i.test(e.message || ""));
+const legacyOnly = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => LEGACY_COLS.includes(k)));
+// 새 열이 DB에 있는지 (작품 행 하나에 ai_tools 키가 있으면 쿼리07 실행됨)
+export const hasBundle1 = (rows) => isMock || (rows || []).some((r) => r && "ai_tools" in r);
 
 // ── 미리보기(mock) 메모리 스토어 ────────────────────────────
 const SEED = [
-  { id: 1, title: "구독 해지 방어 대시보드", cat: "웹앱", stacks: ["React", "Supabase"], demo: "https://example.com/d1", github: "https://github.com/supabase/supabase", builder: "indiebuilder", hue: 18, story: "주말에 우리 서비스 이탈률 보다가 빡쳐서 만든 리텐션 대시보드. 이탈 점수 자동 계산.", likes: 142, comments: 18, demo_clicks: 12, github_clicks: 5 },
-  { id: 2, title: "인스타 릴스 자동 생성 봇", cat: "자동화/봇", stacks: ["n8n", "Python"], demo: "https://example.com/d2", github: "https://github.com/n8n-io/n8n", builder: "automate_kr", hue: 268, story: "키워드 넣으면 대본·자막·썸네일 만들어 예약 업로드. n8n 워크플로우 한 방.", likes: 301, comments: 44, demo_clicks: 30, github_clicks: 9 },
-  { id: 3, title: "동네 모임 매칭 앱", cat: "모바일", stacks: ["Flutter", "Supabase"], demo: "https://example.com/d3", builder: "moim_dev", hue: 150, story: "혼자 살다 외로워서 만든 위치기반 소모임 매칭 앱. 그냥 구경용으로 공개해요.", likes: 88, comments: 7, demo_clicks: 4, github_clicks: 0 },
-  { id: 4, title: "노션 회의록 자동 요약기", cat: "AI도구", stacks: ["Next.js", "TypeScript"], demo: "https://example.com/d4", builder: "pm_sang", hue: 38, story: "회의 녹음 던지면 노션에 액션아이템까지 정리. 매주 2시간 아낌.", likes: 256, comments: 31, demo_clicks: 21, github_clicks: 0 },
+  { id: 1, title: "구독 해지 방어 대시보드", cat: "일과 업무 자동화", form: "웹", stacks: ["React", "Supabase"], demo: "https://example.com/d1", github: "https://github.com/supabase/supabase", builder: "indiebuilder", hue: 18, story: "우리 서비스 이탈률을 보다가 답답해서 만든 리텐션 대시보드. 이탈 점수를 자동으로 계산합니다.", likes: 142, comments: 18, demo_clicks: 12, github_clicks: 5, clone_clicks: 3,
+    ai_tools: ["Cursor", "ChatGPT"], experience: "개발자", build_time: "주말", stage: "MVP", ask: "이탈 점수 기준이 납득되시나요?", no_signup: true, env_vars: ["SUPABASE_URL", "SUPABASE_ANON_KEY"],
+    prompt: "결제 테이블과 로그인 기록만으로 이탈 위험 점수를 0~100으로 계산하는 SQL 뷰를 만들어줘.",
+    making: { why: "매주 엑셀로 이탈 고객을 뽑는 게 지겨웠습니다.", stuck: "점수 기준을 정하는 게 코드보다 어려웠어요.", learned: "", next: "슬랙 알림을 붙일 예정입니다." } },
+  { id: 2, title: "인스타 릴스 자동 생성 봇", cat: "창작", form: "봇과 자동화", stacks: ["n8n", "Python"], demo: "https://example.com/d2", github: "https://github.com/n8n-io/n8n", builder: "automate_kr", hue: 268, story: "키워드를 넣으면 대본, 자막, 썸네일을 만들어 예약 업로드까지. n8n 워크플로우 하나로 끝납니다.", likes: 301, comments: 44, demo_clicks: 30, github_clicks: 9, clone_clicks: 7,
+    ai_tools: ["n8n", "Claude Code"], experience: "조금 해봄", build_time: "2주 안", stage: "운영 중", making: {}, env_vars: [] },
+  { id: 3, title: "동네 모임 매칭 앱", cat: "생활 속 작은 도구", form: "모바일 앱", stacks: ["Flutter", "Supabase"], demo: "https://example.com/d3", builder: "moim_dev", hue: 150, story: "혼자 살다 외로워서 만든 위치 기반 소모임 매칭 앱. 구경용으로 공개합니다.", likes: 0, comments: 0, demo_clicks: 4, github_clicks: 0,
+    ai_tools: ["Lovable"], experience: "처음", build_time: "주말", stage: "아이디어 검증", ask: "이런 앱이 있으면 쓰실 건가요?", making: { why: "이사 온 동네에 아는 사람이 하나도 없었어요." }, env_vars: [] },
+  { id: 4, title: "노션 회의록 자동 요약기", cat: "일과 업무 자동화", form: "웹", stacks: ["Next.js", "TypeScript"], demo: "https://example.com/d4", builder: "pm_sang", hue: 38, story: "회의 녹음을 던지면 노션에 액션 아이템까지 정리합니다. 매주 2시간을 아낍니다.", likes: 256, comments: 31, demo_clicks: 21, github_clicks: 0 },
 ];
-const DEFAULT_CATS = ["웹앱", "모바일", "자동화/봇", "크롬확장", "AI도구", "기타"];
+const DEFAULT_CATS = ["일과 업무 자동화", "생활 속 작은 도구", "공부", "재미와 게임", "창작", "개발 도구"];
 const mem = {
   projects: SEED.map((p) => ({ ...p })),
   comments: {},      // { [projectId]: [{id, who, text}] }
@@ -46,9 +59,31 @@ export async function insertProject(proj, userId) {
     return { ...row };
   }
   const { builder_id, ...rest } = proj;
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("projects").insert({ ...rest, builder_id: userId }).select().single();
+  if (isMissingCol(error)) {
+    ({ data, error } = await supabase
+      .from("projects").insert({ ...legacyOnly(rest), builder_id: userId }).select().single());
+  }
   if (error) throw error;
+  return data;
+}
+
+// 작품 주인이 자기 작품 정보를 보완 (쿼리07의 projects_update_own 정책 필요)
+export async function updateProject(id, patch) {
+  if (isMock) {
+    const p = mem.projects.find((x) => x.id === id);
+    if (p) Object.assign(p, patch);
+    return { ...p };
+  }
+  let { data, error } = await supabase.from("projects").update(patch).eq("id", id).select().single();
+  if (isMissingCol(error)) {
+    ({ data, error } = await supabase.from("projects").update(legacyOnly(patch)).eq("id", id).select().single());
+  }
+  if (error) {
+    if (error.code === "PGRST116") throw new Error("수정 권한이 없습니다. 쿼리07(schema_bundle1.sql) 실행 여부를 확인하세요.");
+    throw error;
+  }
   return data;
 }
 
@@ -97,16 +132,20 @@ export async function fetchComments(projectId) {
   return (data || []).map(toComment);
 }
 
-export async function addComment(projectId, userId, username, text) {
+export async function addComment(projectId, userId, username, text, kind = null) {
   if (isMock) {
-    const row = { id: nextId(), who: username, text };
+    const row = { id: nextId(), who: username, text, kind };
     mem.comments[projectId] = [...(mem.comments[projectId] || []), row];
     const p = mem.projects.find((x) => x.id === projectId);
     if (p) p.comments += 1;
     return { ...row };
   }
-  const { data, error } = await supabase
-    .from("comments").insert({ project_id: projectId, user_id: userId, username, text }).select().single();
+  const base = { project_id: projectId, user_id: userId, username, text };
+  let { data, error } = await supabase
+    .from("comments").insert(kind ? { ...base, kind } : base).select().single();
+  if (kind && isMissingCol(error)) {
+    ({ data, error } = await supabase.from("comments").insert(base).select().single());
+  }
   if (error) throw error;
   return toComment(data);
 }
@@ -176,8 +215,8 @@ export async function trackClick(projectId, kind, userId) {
   if (isMock) {
     const p = mem.projects.find((x) => x.id === projectId);
     if (p) {
-      if (kind === "demo") p.demo_clicks = (p.demo_clicks || 0) + 1;
-      else p.github_clicks = (p.github_clicks || 0) + 1;
+      const col = `${kind}_clicks`;
+      p[col] = (p[col] || 0) + 1;
     }
     return;
   }
