@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>바이브스테이지 첫 묶음 시안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+  --bg:#FDFCFA; --alt:#F7F4EF; --ink:#1C1917; --sub:#57534E; --muted:#78716C;
+  --line:#E7E2DB; --line2:#D9D2C7; --acc:#56728A; --accTint:#DBE0E5; --chip:#F2EFE9;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#EFEBE4;color:var(--ink);font-family:"Pretendard Variable",Pretendard,system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;word-break:keep-all;line-height:1.5}
+::selection{background:var(--accTint)}
+.intro{max-width:1180px;margin:0 auto;padding:36px 20px 8px}
+.intro h1{font-size:clamp(24px,5vw,32px);letter-spacing:-.025em;margin:0 0 8px;font-weight:650}
+.intro p{color:var(--sub);margin:0;max-width:62ch;font-size:15px}
+.board{max-width:1180px;margin:0 auto;padding:24px 20px 60px;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:28px;align-items:start}
+.label{font-size:13px;font-weight:600;color:var(--sub);margin:0 0 10px 4px}
+.label b{color:var(--ink)}
+.phone{background:var(--bg);border:1px solid var(--line2);border-radius:28px;overflow:hidden;max-width:390px;margin:0 auto;
+  box-shadow:0 10px 30px rgba(28,25,23,.08);position:relative}
+.scroll{height:760px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;padding-bottom:84px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(253,252,250,.92);backdrop-filter:blur(8px);z-index:2}
+.logo{font-weight:700;letter-spacing:-.02em;font-size:16px}
+.top small{font-size:13px;color:var(--sub)}
+.pad{padding:16px}
+h2{font-size:22px;letter-spacing:-.025em;margin:4px 0 6px;font-weight:650;text-wrap:balance}
+.lead{color:var(--sub);font-size:14px;margin:0 0 14px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--bg);color:var(--sub);border-radius:8px;padding:7px 12px;font-size:13px;white-space:nowrap}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.toolsel{display:flex;align-items:center;gap:8px;margin:10px 0 16px;font-size:13px;color:var(--sub)}
+.toolsel span.sel{border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--ink);display:inline-flex;gap:6px;align-items:center;background:var(--bg)}
+.card{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:14px;background:var(--bg)}
+.thumb{height:132px;position:relative;border-bottom:1px solid var(--line)}
+.poster{position:absolute;left:16px;right:16px;bottom:14px;font-size:21px;font-weight:650;letter-spacing:-.025em;line-height:1.18}
+.heads{position:absolute;top:10px;right:10px;display:flex;gap:5px}
+.head{font-size:11px;font-weight:600;padding:3px 7px;border-radius:6px;background:rgba(253,252,250,.92);border:1px solid var(--line);color:var(--ink)}
+.head.first{background:var(--ink);color:#fff;border-color:var(--ink)}
+.cbody{padding:13px 15px}
+.ctitle{font-size:16.5px;font-weight:600;letter-spacing:-.01em;margin:0 0 4px}
+.cdesc{font-size:13.5px;color:var(--sub);margin:0 0 10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.how{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink);font-weight:500}
+.how .dot{color:var(--line2)}
+.how svg{color:var(--acc)}
+.cfoot{display:flex;justify-content:space-between;align-items:center;padding:9px 15px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.cfoot .n{display:inline-flex;gap:12px}
+.cfoot .n span{display:inline-flex;gap:4px;align-items:center}
+.cfoot em{font-style:normal;color:var(--acc);font-weight:500}
+.bbar{position:absolute;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(253,252,250,.95);border-top:1px solid var(--line);display:flex;gap:8px;z-index:3}
+.btn{flex:1;background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px;font-size:15px;font-weight:600;font-family:inherit;display:inline-flex;justify-content:center;gap:6px;align-items:center}
+.btn.ghost{flex:none;background:var(--bg);color:var(--ink);border:1px solid var(--line2);padding:12px 14px}
+.btn[aria-disabled=true]{background:#B9C4CE;color:#F7F9FA}
+/* 상세 */
+.dhero{height:180px;border-bottom:1px solid var(--line);position:relative}
+.by{font-size:13px;color:var(--muted);margin:0 0 10px}
+.by b{color:var(--sub);font-weight:600}
+.panel{border:1px solid var(--line);border-radius:14px;background:var(--alt);padding:14px 15px;margin:16px 0}
+.panel h3{font-size:14px;margin:0 0 10px;font-weight:650;display:flex;align-items:center;gap:6px}
+.toolrow{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tool{display:inline-flex;align-items:center;gap:5px;background:var(--bg);border:1px solid var(--line2);border-radius:999px;padding:5px 10px 5px 6px;font-size:13px;font-weight:600}
+.tool i{width:18px;height:18px;border-radius:50%;display:inline-grid;place-items:center;font-style:normal;font-size:10px;color:#fff}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.fact{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.fact small{display:block;font-size:11px;color:var(--muted)}
+.fact b{font-size:14px;font-weight:650}
+.prompt{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--sub);position:relative}
+.prompt .cp{position:absolute;top:8px;right:8px;font-size:12px;color:var(--acc);font-weight:600;display:inline-flex;gap:4px;align-items:center}
+.prompt p{margin:6px 0 0;font-size:14px;line-height:1.6;color:var(--ink)}
+.stack{font-size:12px;color:var(--muted);margin-top:10px}
+.qa{margin:18px 0}
+.qa h3{font-size:17px;margin:0 0 12px;letter-spacing:-.015em}
+.q{font-size:13px;font-weight:650;color:var(--acc);margin:14px 0 4px}
+.a{font-size:14.5px;color:var(--ink);margin:0;line-height:1.65}
+.ask{border:1px solid var(--accTint);background:#EEF1F4;border-radius:14px;padding:14px 15px;margin:20px 0 10px}
+.ask small{font-size:12px;color:var(--acc);font-weight:650}
+.ask p{margin:4px 0 12px;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.kinds{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.kinds .chip{padding:6px 10px;font-size:12.5px}
+.input{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;font-size:14px;color:var(--muted);font-family:inherit}
+.cmt{padding:12px 0;border-bottom:1px solid var(--line)}
+.cmt .who{font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.cmt .kind{font-size:11px;font-weight:650;padding:2px 6px;border-radius:5px;background:var(--chip);color:var(--sub)}
+.cmt .kind.bug{background:#F6E3DE;color:#8A3324}
+.cmt .kind.idea{background:#E3EAEF;color:#3F5A70}
+.cmt p{margin:4px 0 0;font-size:14px}
+.take{border:1px solid var(--line);border-radius:14px;padding:14px 15px;margin:20px 0}
+.take h3{font-size:14px;margin:0 0 4px;font-weight:650;display:flex;gap:6px;align-items:center}
+.take .cnt{font-size:12.5px;color:var(--muted);margin:0 0 10px}
+.cmd{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--ink);color:#F7F4EF;border-radius:10px;padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:12px;overflow:hidden}
+.cmd span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmd b{font-family:"Pretendard Variable",sans-serif;font-size:12px;color:#C9D4DE;flex:none}
+.env{margin:10px 0 0;font-size:12.5px;color:var(--sub)}
+.env code{background:var(--chip);border-radius:5px;padding:2px 6px;font-size:12px;color:var(--ink);margin-right:4px}
+/* 폼 */
+.prog{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--sub);margin:0 0 18px}
+.bar{flex:1;height:6px;background:var(--chip);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:66%;background:var(--acc);border-radius:6px}
+.sec{border-top:1px solid var(--line);padding-top:16px;margin-top:6px}
+.sec h3{font-size:15px;margin:0 0 12px;font-weight:650;display:flex;justify-content:space-between;align-items:baseline}
+.sec h3 small{font-size:12px;color:var(--muted);font-weight:500}
+.sec .hint{font-size:12.5px;color:var(--muted);margin:-8px 0 12px}
+.f{margin-bottom:14px}
+.f label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+.f label em{font-style:normal;color:var(--acc);font-weight:600;font-size:12px;margin-left:4px}
+.f .val{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;background:var(--bg)}
+.f .ph{color:var(--muted)}
+.wrapchips{display:flex;gap:6px;flex-wrap:wrap}
+.wrapchips .chip{padding:6px 10px;font-size:12.5px}
+.fold{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:8px;background:var(--bg)}
+.fold span{color:var(--ink)}
+.fold svg{color:var(--muted)}
+.fold.open{border-color:var(--line2);flex-direction:column;align-items:stretch;gap:8px}
+.fold.open .row{display:flex;justify-content:space-between;align-items:center}
+.fold textarea{border:1px solid var(--line);border-radius:8px;min-height:64px;font-family:inherit;font-size:13.5px;padding:8px 10px;color:var(--ink);background:var(--alt);resize:none}
+.check{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:14px}
+.check i{width:18px;height:18px;border-radius:5px;background:var(--acc);display:inline-grid;place-items:center}
+.warn{font-size:12px;color:#8A3324;margin-top:6px}
+.legend{max-width:1180px;margin:0 auto;padding:0 20px 48px;color:var(--sub);font-size:14px}
+.legend ol{padding-left:20px;margin:8px 0 0;max-width:70ch}
+.legend li{margin-bottom:6px}
+@media (max-width:420px){.phone{border-radius:0;border-left:0;border-right:0}.board{padding:16px 0 40px}.label{margin-left:16px}.scroll{height:auto;max-height:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="spark" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M5 5h14v10H10l-4 3.5V15H5z"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15V6a1 1 0 0 1 1-1h9" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="branch" viewBox="0 0 24 24"><circle cx="7" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="7" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 8.2v7.6M17 10.2c0 4-10 2-10 5.6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="tick" viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="intro">
+  <h1>첫 묶음 시안: 만든 방법이 보이는 무대</h1>
+  <p>휴대폰 화면 기준 시안입니다. 색과 글꼴은 지금 사이트 그대로이고, 바뀌는 것은 분류, 카드 정보, 상세 순서, 등록 폼입니다. 예시 작품과 내용은 설명용으로 지어낸 것입니다.</p>
+</header>
+
+<main class="board">
+
+<!-- 1. 홈 -->
+<section>
+  <p class="label"><b>1. 홈</b> 용도 칩이 주축, 만든 AI는 보조 선택 하나</p>
+  <div class="phone">
+    <div class="scroll">
+      <div class="top"><span class="logo">바이브스테이지</span><small>로그인</small></div>
+      <div class="pad">
+        <h2>AI로 만든 작품과<br>만든 방법을 구경하세요</h2>
+        <p class="lead">어떤 도구로, 얼마나 걸려서, 어디서 막혔는지까지.</p>
+        <div class="chips">
+          <span class="chip on">전체</span><span class="chip">일과 업무 자동화</span><span class="chip">생활 속 작은 도구</span><span class="chip">공부</span><span class="chip">재미와 게임</span><span class="chip">창작</span><span class="chip">개발 도구</span>
+        </div>
+        <div class="toolsel">만든 AI <span class="sel">전체 <svg width="14" height="14"><use href="#down"/></svg></span></div>
+
+        <article class="card">
+          <div class="thumb" style="background:radial-gradient(110% 85% at 50% -15%,hsl(28 45% 97%/.95) 0%,transparent 62%),linear-gradient(170deg,hsl(28 34% 89%),hsl(28 30% 80%))">
+            <div class="heads"><span class="head first">첫 작품</span><span class="head">피드백 환영</span></div>
+            <span class="poster" style="color:hsl(28 34% 24%)">우리 동네 분리수거 알리미</span>
+          </div>
+          <div class="cbody">
+            <h3 class="ctitle">우리 동네 분리수거 알리미</h3>
+            <p class="cdesc">구청 공지를 매번 찾아보기 귀찮아서, 요일별 배출 품목을 아침 7시에 카톡으로 보내줍니다.</p>
+            <div class="how"><svg width="14" height="14"><use href="#spark"/></svg>Cursor 외 1<span class="dot">|</span>주말<span class="dot">|</span>MVP</div>
+          </div>
+          <div class="cfoot"><em>첫 후기를 남겨주세요</em><span class="n"></span></div>
+        </article>
+
+        <article class="card">
+          <div class="thumb" style="background:radial-gradient(110% 85% at 50% -15%,hsl(205 45% 97%/.95) 0%,transparent 62%),linear-gradient(170deg,hsl(205 34% 89%),hsl(205 30% 80%))">
+            <div class="heads"><span class="head">가입 없이 체험</span><span class="head">코드 공개</span></div>
+            <span class="poster" style="color:hsl(205 34% 24%)">영단어 받아쓰기 게임</span>
+          </div>
+          <div class="cbody">
+            <h3 class="ctitle">영단어 받아쓰기 게임</h3>
+            <p class="cdesc">초등학생 조카 숙제용으로 만든 음성 받아쓰기. 틀린 단어만 다시 나옵니다.</p>
+            <div class="how"><svg width="14" height="14"><use href="#spark"/></svg>Claude Code<span class="dot">|</span>하루 안<span class="dot">|</span>운영 중</div>
+          </div>
+          <div class="cfoot"><span>@jiwoo_mom</span><span class="n"><span><svg width="13" height="13"><use href="#heart"/></svg>공감 12</span><span><svg width="13" height="13"><use href="#chat"/></svg>후기 4</span></span></div>
+        </article>
+      </div>
+    </div>
+    <div class="bbar"><span class="btn">+ 작품 자랑하기</span></div>
+  </div>
+</section>
+
+<!-- 2. 상세 -->
+<section>
+  <p class="label"><b>2. 작품 상세</b> 만든 방법, 제작기, 메이커의 질문, 가져가기</p>
+  <div class="phone">
+    <div class="scroll">
+      <div class="top"><span class="logo">바이브스테이지</span><small>목록으로</small></div>
+      <div class="pad">
+        <h2>영단어 받아쓰기 게임</h2>
+        <p class="lead" style="margin-bottom:6px">초등학생 조카 숙제용으로 만든 음성 받아쓰기. 틀린 단어만 다시 나옵니다.</p>
+        <p class="by"><b>@jiwoo_mom</b> 의 작품 · 공부 · 웹</p>
+        <div class="kinds"><span class="head">가입 없이 체험</span><span class="head">코드 공개</span><span class="head">피드백 환영</span></div>
+
+        <div class="panel">
+          <h3><svg width="16" height="16" style="color:var(--acc)"><use href="#spark"/></svg>만든 방법</h3>
+          <div class="toolrow">
+            <span class="tool"><i style="background:#C26A3D">C</i>Claude Code</span>
+            <span class="tool"><i style="background:#3F3B38">G</i>ChatGPT</span>
+          </div>
+          <div class="facts">
+            <div class="fact"><small>코딩 경험</small><b>처음</b></div>
+            <div class="fact"><small>걸린 시간</small><b>하루 안</b></div>
+            <div class="fact"><small>단계</small><b>운영 중</b></div>
+          </div>
+          <div class="prompt"><span class="cp"><svg width="13" height="13"><use href="#copy"/></svg>복사</span>
+            가장 효과 있었던 프롬프트
+            <p>초등 3학년이 혼자 쓸 수 있게, 버튼은 세 개만 두고 틀린 단어는 다음 판에 두 번 나오게 해줘.</p>
+          </div>
+          <p class="stack">기술 스택: React, Web Speech API</p>
+        </div>
+
+        <div class="qa">
+          <h3>제작기</h3>
+          <p class="q">왜 만들었어?</p>
+          <p class="a">조카가 받아쓰기 숙제를 할 때마다 제가 불러줘야 했어요. 저 없이도 혼자 하게 만들고 싶었습니다.</p>
+          <p class="q">어디서 제일 막혔어?</p>
+          <p class="a">아이폰 사파리에서 음성이 안 나왔어요. 버튼을 한 번 눌러야 소리가 나는 브라우저 규칙 때문이라는 걸 알고 시작 버튼을 따로 만들었습니다.</p>
+          <p class="q">다음엔 뭘 붙일 거야?</p>
+          <p class="a">선생님이 단어 목록을 사진으로 찍으면 자동으로 문제가 만들어지게 하고 싶어요.</p>
+        </div>
+
+        <div class="ask">
+          <small>메이커가 묻습니다</small>
+          <p>아이가 혼자 쓰기에 글씨 크기가 괜찮나요?</p>
+          <div class="kinds"><span class="chip on">써봤어요</span><span class="chip">버그 제보</span><span class="chip">아이디어</span><span class="chip">질문</span></div>
+          <div class="input">써본 느낌을 남겨주세요</div>
+        </div>
+
+        <div class="cmt"><div class="who">@hana_dev <span class="kind">써봤어요</span></div><p>우리 아이도 해봤는데 글씨는 딱 좋아요. 정답 소리가 조금 작았어요.</p></div>
+        <div class="cmt"><div class="who">@minsu <span class="kind bug">버그 제보</span></div><p>갤럭시 삼성 인터넷에서 두 번째 판부터 소리가 안 나요.</p></div>
+        <div class="cmt"><div class="who">@teacher_k <span class="kind idea">아이디어</span></div><p>틀린 단어 모아서 프린트하는 버튼 있으면 학교에서도 쓰겠어요.</p></div>
+
+        <div class="take">
+          <h3><svg width="16" height="16"><use href="#branch"/></svg>가져가서 내 걸로 만들기</h3>
+          <p class="cnt">7명이 가져감</p>
+          <div class="cmd"><span>git clone https://github.com/jiwoo/dictation</span><b>복사</b></div>
+          <p class="env">필요한 환경변수: <code>OPENAI_API_KEY</code><code>VITE_APP_URL</code></p>
+        </div>
+      </div>
+    </div>
+    <div class="bbar"><span class="btn"><svg width="16" height="16"><use href="#out"/></svg>데모 써보기</span><span class="btn ghost">GitHub</span></div>
+  </div>
+</section>
+
+<!-- 3. 폼 -->
+<section>
+  <p class="label"><b>3. 작품 자랑하기</b> 필수 6개, 제작기는 고르고 싶은 질문만</p>
+  <div class="phone">
+    <div class="scroll">
+      <div class="top"><span class="logo">바이브스테이지</span><small>취소</small></div>
+      <div class="pad">
+        <h2>작품 자랑하기</h2>
+        <div class="prog"><span class="bar"><i></i></span>필수 4/6</div>
+
+        <div class="sec" style="border-top:0;padding-top:0">
+          <h3>작품 <small>필수</small></h3>
+          <div class="f"><label>제목</label><div class="val">영단어 받아쓰기 게임</div></div>
+          <div class="f"><label>한 줄 소개 <em>카드에 그대로 나가요</em></label><div class="val">초등학생 조카 숙제용으로 만든 음성 받아쓰기</div></div>
+          <div class="f"><label>라이브 데모 주소</label><div class="val">https://dictation.vercel.app</div></div>
+          <div class="f"><label>용도</label><div class="wrapchips"><span class="chip">일과 업무 자동화</span><span class="chip">생활 속 작은 도구</span><span class="chip on">공부</span><span class="chip">재미와 게임</span><span class="chip">창작</span><span class="chip">개발 도구</span></div></div>
+          <div class="f"><label>형태</label><div class="wrapchips"><span class="chip on">웹</span><span class="chip">모바일 앱</span><span class="chip">크롬 확장</span><span class="chip">봇과 자동화</span><span class="chip">기타</span></div></div>
+        </div>
+
+        <div class="sec">
+          <h3>만든 방법 <small>AI만 필수</small></h3>
+          <p class="hint">구경하는 사람이 제일 궁금해하는 부분이에요.</p>
+          <div class="f"><label>만든 AI <em>여러 개 고를 수 있어요</em></label><div class="wrapchips"><span class="chip on">Claude Code</span><span class="chip">Cursor</span><span class="chip">Lovable</span><span class="chip">v0</span><span class="chip">Bolt</span><span class="chip">Replit</span><span class="chip">Codex</span><span class="chip on">ChatGPT</span><span class="chip">Gemini</span><span class="chip">n8n</span><span class="chip">+ 직접 입력</span></div></div>
+          <div class="f"><label>코딩 경험</label><div class="wrapchips"><span class="chip on">처음</span><span class="chip">조금 해봄</span><span class="chip">개발자</span></div></div>
+          <div class="f"><label>걸린 시간</label><div class="wrapchips"><span class="chip on">하루 안</span><span class="chip">주말</span><span class="chip">2주 안</span><span class="chip">한 달 이상</span></div></div>
+          <div class="f"><label>단계</label><div class="wrapchips"><span class="chip">아이디어 검증</span><span class="chip">MVP</span><span class="chip on">운영 중</span></div></div>
+          <div class="fold"><span>가장 효과 있었던 프롬프트 (선택)</span><svg width="16" height="16"><use href="#down"/></svg></div>
+        </div>
+
+        <div class="sec">
+          <h3>제작기 <small>선택, 원하는 질문만</small></h3>
+          <p class="hint">하나도 안 써도 올릴 수 있어요. 한 줄이라도 쓰면 후기가 훨씬 많이 달려요.</p>
+          <div class="fold open"><div class="row"><span>왜 만들었어?</span></div><textarea>조카가 받아쓰기 숙제를 할 때마다 제가 불러줘야 했어요.</textarea></div>
+          <div class="fold"><span>어디서 제일 막혔어?</span><svg width="16" height="16"><use href="#down"/></svg></div>
+          <div class="fold"><span>해보니까 배운 점은?</span><svg width="16" height="16"><use href="#down"/></svg></div>
+          <div class="fold"><span>다음엔 뭘 붙일 거야?</span><svg width="16" height="16"><use href="#down"/></svg></div>
+        </div>
+
+        <div class="sec">
+          <h3>피드백과 공개 <small>선택</small></h3>
+          <div class="f"><label>써본 분께 묻고 싶은 것 하나 <em>적으면 "피드백 환영"이 붙어요</em></label><div class="val">아이가 혼자 쓰기에 글씨 크기가 괜찮나요?</div></div>
+          <div class="check"><i><svg width="14" height="14"><use href="#tick"/></svg></i>가입 없이 바로 써볼 수 있어요</div>
+          <div class="f"><label>GitHub 주소 <em>적으면 "코드 공개"가 붙어요</em></label><div class="val">https://github.com/jiwoo/dictation</div></div>
+          <div class="f"><label>필요한 환경변수 이름</label><div class="val">OPENAI_API_KEY, VITE_APP_URL</div><p class="warn">이름만 적어주세요. 키 값은 절대 적지 마세요.</p></div>
+          <div class="fold"><span>SNS, 기술 스택 더 적기</span><svg width="16" height="16"><use href="#down"/></svg></div>
+        </div>
+      </div>
+    </div>
+    <div class="bbar"><span class="btn" aria-disabled="true">무대에 올리기</span></div>
+  </div>
+</section>
+
+</main>
+
+<section class="legend">
+  <b style="color:var(--ink)">시안에서 확인할 것</b>
+  <ol>
+    <li>홈 카드 한 줄 "Cursor 외 1 | 주말 | MVP"만으로 "어떻게 만들었는지"가 전달되는지</li>
+    <li>상세에서 만든 방법, 제작기, 메이커의 질문 순서가 자연스러운지</li>
+    <li>폼이 지금보다 길어 보여도 필수는 6개이고, 칩 선택이 대부분이라 입력 부담이 적은지</li>
+    <li>제작기 질문 말투(반말 질문)가 괜찮은지</li>
+  </ol>
+</section>
+</body>
+</html>
