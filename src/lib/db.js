@@ -15,6 +15,20 @@ const toComment = (r) => ({ id: r.id, who: r.username, text: r.text, kind: r.kin
 const LEGACY_COLS = ["title", "cat", "story", "demo", "github", "sns", "stacks", "builder", "hue", "thumb"];
 const isMissingCol = (e) => !!e && (e.code === "PGRST204" || e.code === "42703" || /column|schema cache/i.test(e.message || ""));
 const legacyOnly = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => LEGACY_COLS.includes(k)));
+// "Could not find the 'form' column ..." → 'form'
+const missingColName = (e) => ((e?.message || "").match(/'([a-z_]+)' column/) || [])[1];
+// 없는 열 하나씩 빼며 다시 시도 (쿼리07만 실행되고 08은 아직일 때 challenge_id 만 빠지게), 마지막엔 예전 열만
+async function withColFallback(run, obj) {
+  let cur = { ...obj };
+  for (let i = 0; i < 4; i++) {
+    const res = await run(cur);
+    if (!isMissingCol(res.error)) return res;
+    const col = missingColName(res.error);
+    if (!col || !(col in cur)) break;
+    delete cur[col];
+  }
+  return run(legacyOnly(obj));
+}
 // 새 열이 DB에 있는지 (작품 행 하나에 ai_tools 키가 있으면 쿼리07 실행됨)
 export const hasBundle1 = (rows) => isMock || (rows || []).some((r) => r && "ai_tools" in r);
 
@@ -26,7 +40,7 @@ const SEED = [
     making: { why: "매주 엑셀로 이탈 고객을 뽑는 게 지겨웠습니다.", stuck: "점수 기준을 정하는 게 코드보다 어려웠어요.", learned: "", next: "슬랙 알림을 붙일 예정입니다." } },
   { id: 2, title: "인스타 릴스 자동 생성 봇", cat: "창작", form: "봇과 자동화", stacks: ["n8n", "Python"], demo: "https://example.com/d2", github: "https://github.com/n8n-io/n8n", builder: "automate_kr", hue: 268, story: "키워드를 넣으면 대본, 자막, 썸네일을 만들어 예약 업로드까지. n8n 워크플로우 하나로 끝납니다.", likes: 301, comments: 44, demo_clicks: 30, github_clicks: 9, clone_clicks: 7,
     ai_tools: ["n8n", "Claude Code"], experience: "조금 해봄", build_time: "2주 안", stage: "운영 중", making: {}, env_vars: [] },
-  { id: 3, title: "동네 모임 매칭 앱", cat: "생활 속 작은 도구", form: "모바일 앱", stacks: ["Flutter", "Supabase"], demo: "https://example.com/d3", builder: "moim_dev", hue: 150, story: "혼자 살다 외로워서 만든 위치 기반 소모임 매칭 앱. 구경용으로 공개합니다.", likes: 0, comments: 0, demo_clicks: 4, github_clicks: 0,
+  { id: 3, challenge_id: 1, title: "동네 모임 매칭 앱", cat: "생활 속 작은 도구", form: "모바일 앱", stacks: ["Flutter", "Supabase"], demo: "https://example.com/d3", builder: "moim_dev", hue: 150, story: "혼자 살다 외로워서 만든 위치 기반 소모임 매칭 앱. 구경용으로 공개합니다.", likes: 0, comments: 0, demo_clicks: 4, github_clicks: 0,
     ai_tools: ["Lovable"], experience: "처음", build_time: "주말", stage: "아이디어 검증", ask: "이런 앱이 있으면 쓰실 건가요?", making: { why: "이사 온 동네에 아는 사람이 하나도 없었어요." }, env_vars: [] },
   { id: 4, title: "노션 회의록 자동 요약기", cat: "일과 업무 자동화", form: "웹", stacks: ["Next.js", "TypeScript"], demo: "https://example.com/d4", builder: "pm_sang", hue: 38, story: "회의 녹음을 던지면 노션에 액션 아이템까지 정리합니다. 매주 2시간을 아낍니다.", likes: 256, comments: 31, demo_clicks: 21, github_clicks: 0 },
 ];
@@ -37,6 +51,14 @@ const mem = {
   likes: {},         // { [projectId]: true }
   bookmarks: {},     // { [projectId]: true }
   cats: [...DEFAULT_CATS],
+  stages: [
+    { id: 1, week_no: 1, project_id: 4, title: "노션 회의록 자동 요약기", builder: "pm_sang", note: "매주 2시간을 아낀다는 말이 구체적이라 골랐어요.", picked_at: "2026-11-24T00:00:00Z" },
+    { id: 2, week_no: 2, project_id: 1, title: "구독 해지 방어 대시보드", builder: "indiebuilder", note: "점수 기준을 공개하고 피드백을 받는 태도가 좋았어요.", picked_at: "2026-12-01T00:00:00Z" },
+  ],
+  challenges: [
+    { id: 1, slug: "2026-12", label: "12월 챌린지", title: "연말 정리 도우미 만들기", theme: "한 해를 정리하거나 새해를 준비하는 작은 도구라면 무엇이든. 가계부 결산, 사진 정리, 회고 질문 생성기 같은 것도 좋아요.", starts_at: "2026-12-01T00:00:00+09:00", ends_at: "2026-12-31T23:59:59+09:00" },
+    { id: 0, slug: "2026-11", label: "11월 챌린지", title: "출근길 10분 도구", theme: "출근길에 쓰는 작은 도구", starts_at: "2026-11-01T00:00:00+09:00", ends_at: "2026-11-30T23:59:59+09:00" },
+  ],
   seq: 1000,
 };
 const nextId = () => ++mem.seq;
@@ -59,12 +81,8 @@ export async function insertProject(proj, userId) {
     return { ...row };
   }
   const { builder_id, ...rest } = proj;
-  let { data, error } = await supabase
-    .from("projects").insert({ ...rest, builder_id: userId }).select().single();
-  if (isMissingCol(error)) {
-    ({ data, error } = await supabase
-      .from("projects").insert({ ...legacyOnly(rest), builder_id: userId }).select().single());
-  }
+  const { data, error } = await withColFallback(
+    (o) => supabase.from("projects").insert({ ...o, builder_id: userId }).select().single(), rest);
   if (error) throw error;
   return data;
 }
@@ -76,10 +94,8 @@ export async function updateProject(id, patch) {
     if (p) Object.assign(p, patch);
     return { ...p };
   }
-  let { data, error } = await supabase.from("projects").update(patch).eq("id", id).select().single();
-  if (isMissingCol(error)) {
-    ({ data, error } = await supabase.from("projects").update(legacyOnly(patch)).eq("id", id).select().single());
-  }
+  const { data, error } = await withColFallback(
+    (o) => supabase.from("projects").update(o).eq("id", id).select().single(), patch);
   if (error) {
     // PGRST116 = 바뀐 행이 0개 → 주인 수정 정책(쿼리07) 없음 또는 남의 작품
     if (error.code === "PGRST116") console.error("[updateProject] 수정 권한 없음: schema_bundle1.sql(쿼리07) 실행 여부 확인");
@@ -256,7 +272,11 @@ export async function setFeatured(projectId, note) {
   if (isMock) {
     mem.projects.forEach((p) => { p.featured_at = null; p.featured_note = null; });
     const p = mem.projects.find((x) => x.id === projectId);
-    if (p) { p.featured_at = new Date().toISOString(); p.featured_note = note; }
+    if (p) {
+      p.featured_at = new Date().toISOString(); p.featured_note = note;
+      const no = Math.max(0, ...mem.stages.map((s) => s.week_no)) + 1;
+      mem.stages.unshift({ id: nextId(), week_no: no, project_id: p.id, title: p.title, builder: p.builder, note, picked_at: p.featured_at });
+    }
     return;
   }
   // 이전 픽 해제 후 새 픽 지정 (히어로엔 최신 featured_at 1개만 노출되지만 깔끔하게 정리)
@@ -264,6 +284,45 @@ export async function setFeatured(projectId, note) {
   const { error } = await supabase.from("projects")
     .update({ featured_at: new Date().toISOString(), featured_note: note || null })
     .eq("id", projectId);
+  if (error) throw error;
+  // 회차 기록 (쿼리08 실행 전이면 조용히 건너뜀)
+  const { data: last } = await supabase.from("stage_weeks").select("week_no").order("week_no", { ascending: false }).limit(1);
+  if (Array.isArray(last)) {
+    const { data: proj } = await supabase.from("projects").select("title, builder").eq("id", projectId).single();
+    await supabase.from("stage_weeks").insert({
+      week_no: (last[0]?.week_no || 0) + 1, project_id: projectId,
+      title: proj?.title || "", builder: proj?.builder || null, note: note || null,
+    });
+  }
+}
+
+// ── 주간 무대 기록 (쿼리08) ─────────────────────────────────
+// 테이블이 없으면(쿼리08 실행 전) 빈 배열 → 화면에서 회차 표시와 기록 페이지가 숨는다
+export async function fetchStageWeeks() {
+  if (isMock) return mem.stages.map((s) => ({ ...s }));
+  const { data, error } = await supabase.from("stage_weeks").select("*").order("week_no", { ascending: false });
+  if (error) return [];
+  return data || [];
+}
+
+// ── 월간 챌린지 (쿼리08) ────────────────────────────────────
+export async function fetchChallenges() {
+  if (isMock) return mem.challenges.map((c) => ({ ...c }));
+  const { data, error } = await supabase.from("challenges").select("*").order("starts_at", { ascending: false });
+  if (error) return [];
+  return data || [];
+}
+
+export async function createChallenge(c) {
+  if (isMock) { const row = { ...c, id: nextId() }; mem.challenges.unshift(row); return { ...row }; }
+  const { data, error } = await supabase.from("challenges").insert(c).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteChallenge(id) {
+  if (isMock) { mem.challenges = mem.challenges.filter((c) => c.id !== id); return; }
+  const { error } = await supabase.from("challenges").delete().eq("id", id);
   if (error) throw error;
 }
 

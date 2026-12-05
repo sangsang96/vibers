@@ -5,7 +5,7 @@ import { LegalModal } from "./legal.jsx";
 import {
   Heart, ChatCircle, Play, BookmarkSimple, Bell, GithubLogo, LinkSimple,
   Check, LockKey, Prohibit, Users, Package, X, MagnifyingGlass, ArrowSquareOut,
-  Sparkle, Copy, GitFork, PencilSimple,
+  Sparkle, Copy, GitFork, PencilSimple, Flag,
 } from "@phosphor-icons/react";
 
 // ============================================================
@@ -100,6 +100,9 @@ export default function App() {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("전체");
   const [tool, setTool] = useState("전체");   // 만든 AI 필터 (/?tool=cursor 로 공유 가능)
+  const [chal, setChal] = useState(null);     // 챌린지 참가작 필터 (slug, /?challenge=2026-12)
+  const [stages, setStages] = useState([]);   // 주간 무대 기록 (쿼리08)
+  const [challenges, setChallenges] = useState([]); // 월간 챌린지 (쿼리08)
   const [editing, setEditing] = useState(null); // 정보 보완하기 중인 작품
   const [toast, setToast] = useState("");
   const [liked, setLiked] = useState({});      // { [작품id]: true } — 내가 누른 작품
@@ -127,7 +130,7 @@ export default function App() {
   // ── URL ↔ 화면 상태 동기화 ──────────────────────────────
   // 탭·상세가 주소에 남아 딥링크 공유와 브라우저 뒤로가기가 동작한다.
   // /?p=123 → 작품 상세, /?v=saved → 해당 탭, /p/123 (OG rewrite 경유) 도 지원.
-  const ROUTE_VIEWS = ["feed", "saved", "mine", "noti", "admin", "share", "auth"];
+  const ROUTE_VIEWS = ["feed", "saved", "mine", "noti", "admin", "share", "auth", "archive"];
   const routeReady = useRef(false); // 첫 applyLocation 전엔 URL을 덮어쓰지 않음
   const popNav = useRef(false);     // 뒤로가기로 인한 변경이면 pushState 생략
   const itemsRef = useRef([]);
@@ -153,6 +156,7 @@ export default function App() {
       const all = [...AI_TOOLS, ...rows.flatMap((r) => arr(r.ai_tools))];
       setTool(all.find((t) => toolSlug(t) === ts) || "전체");
     } else setTool("전체");
+    setChal(sp.get("challenge") || null);
     setView(ROUTE_VIEWS.includes(v) ? v : "feed");
   };
 
@@ -161,10 +165,10 @@ export default function App() {
     if (!routeReady.current) return;
     if (popNav.current) { popNav.current = false; return; }
     const url = view === "detail" && sel ? `/?p=${sel.id}`
-      : view === "feed" ? (tool !== "전체" ? `/?tool=${toolSlug(tool)}` : "/")
+      : view === "feed" ? (chal ? `/?challenge=${encodeURIComponent(chal)}` : tool !== "전체" ? `/?tool=${toolSlug(tool)}` : "/")
       : view === "edit" ? "/?v=mine" : `/?v=${view}`;
     if (window.location.pathname + window.location.search !== url) window.history.pushState(null, "", url);
-  }, [view, sel, tool]);
+  }, [view, sel, tool, chal]);
 
   // 뒤로가기/앞으로가기 → URL을 다시 읽어 화면 복원
   useEffect(() => {
@@ -188,6 +192,8 @@ export default function App() {
         if (active) { setLoaded(true); flash("작품을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.", "error"); }
       });
     db.fetchCategories().then((cs) => { if (active && cs.length) setCats(cs); }).catch(() => {});
+    db.fetchStageWeeks().then((r) => { if (active) setStages(r); }).catch(() => {});
+    db.fetchChallenges().then((r) => { if (active) setChallenges(r); }).catch(() => {});
     return () => { active = false; };
   }, []);
 
@@ -233,6 +239,7 @@ export default function App() {
       await db.setFeatured(id, note);
       const rows = await db.fetchProjects();
       setItems(rows);
+      db.fetchStageWeeks().then(setStages).catch(() => {});
       flash("이번 주의 무대를 지정했습니다");
     } catch { flash("지정 실패: schema_growth.sql(쿼리06) 실행 여부를 확인하세요", "error"); }
   };
@@ -294,13 +301,23 @@ export default function App() {
     db.fetchProjects().then(setItems).catch(() => {}); // 작성자 표시 갱신
   };
 
+  const now = Date.now();
+  const activeChallenge = challenges.find((c) => now >= new Date(c.starts_at) && now <= new Date(c.ends_at)) || null;
+  const chalById = useMemo(() => Object.fromEntries(challenges.map((c) => [c.id, c])), [challenges]);
+  const chalObj = chal ? challenges.find((c) => c.slug === chal) || null : null;
+  const weekOf = useMemo(() => Object.fromEntries([...stages].reverse().filter((s) => s.project_id).map((s) => [s.project_id, s.week_no])), [stages]);
+  const goChallenge = (slug) => { setChal(slug); setTool("전체"); setCat("전체"); setQ(""); setView("feed"); window.scrollTo(0, 0); };
+  // 챌린지 말머리: 진행 중인 챌린지 참가작에만 (끝난 챌린지는 상세에서만 표시)
+  const chalLabel = (p) => (activeChallenge && p.challenge_id === activeChallenge.id ? activeChallenge.label : null);
+
   const filtered = useMemo(() =>
     items.filter((p) => {
+      if (chal) return chalObj ? p.challenge_id === chalObj.id : false;
       if (cat !== "전체" && p.cat !== cat) return false;
       if (tool !== "전체" && !arr(p.ai_tools).includes(tool)) return false;
       if (q && !([p.title, p.story, p.builder, ...arr(p.stacks), ...arr(p.ai_tools)].join(" ")).toLowerCase().includes(q.toLowerCase())) return false;
       return true;
-    }), [items, cat, tool, q]);
+    }), [items, cat, tool, q, chal, chalObj]);
 
   // 메이커별 첫 등록작 → "첫 작품" 말머리
   const firstIds = useMemo(() => {
@@ -328,7 +345,7 @@ export default function App() {
       .sort((a, b) => b.s - a.s || new Date(b.p.created_at || 0) - new Date(a.p.created_at || 0) || b.p.id - a.p.id)
       .slice(0, 3).map((x) => x.p);
   }, [items, sel]);
-  const goTool = (t) => { setTool(t); setCat("전체"); setQ(""); setView("feed"); window.scrollTo(0, 0); };
+  const goTool = (t) => { setTool(t); setChal(null); setCat("전체"); setQ(""); setView("feed"); window.scrollTo(0, 0); };
   const startEdit = (p) => { setEditing(p); setView("edit"); window.scrollTo(0, 0); };
   const saveEdit = async (patch) => {
     try {
@@ -364,6 +381,16 @@ export default function App() {
       flash("보관하지 못했습니다. 다시 눌러주세요.", "error");
     });
     flash(on ? "보관함에서 뺐어요" : "보관함에 담았어요");
+  };
+
+  // 관리자: 월간 챌린지 만들기/삭제
+  const addChallenge = async (c) => {
+    try { const row = await db.createChallenge(c); setChallenges((cs) => [row, ...cs]); flash("챌린지를 만들었어요"); return true; }
+    catch (e) { console.error("[createChallenge]", e); flash("챌린지를 만들지 못했습니다. 쿼리08 실행 여부와 주소(slug) 중복을 확인하세요.", "error"); return false; }
+  };
+  const removeChallenge = async (id) => {
+    try { await db.deleteChallenge(id); setChallenges((cs) => cs.filter((c) => c.id !== id)); flash("챌린지를 삭제했어요"); }
+    catch { flash("챌린지를 삭제하지 못했습니다", "error"); }
   };
 
   // 관리자: 카테고리 추가/삭제
@@ -411,7 +438,7 @@ export default function App() {
         onShare={() => requireAuth("share") && setView("share")}
         onLogout={logout}
         onLogin={() => { setAuthNext("feed"); setView("auth"); }}
-        onBell={openNoti} unread={unread}
+        onBell={openNoti} unread={unread} hasArchive={stages.length > 0 || challenges.length > 0}
       />
       <main id="main" style={S.main}>
         {!loaded && <LoadingStage deep={/[?&]p=\d|^\/p\/\d/.test(window.location.search + window.location.pathname)} />}
@@ -419,6 +446,8 @@ export default function App() {
           <Feed list={filtered} q={q} setQ={setQ} cat={cat} setCat={setCat} cats={cats}
             tool={tool} setTool={setTool} toolOptions={toolOptions} firstIds={firstIds}
             onShare={() => requireAuth("share") && setView("share")}
+            weekOf={weekOf} activeChallenge={activeChallenge} chalObj={chalObj} chal={chal}
+            setChal={setChal} goChallenge={goChallenge} chalLabel={chalLabel} onArchive={() => setView("archive")}
             onOpen={openDetail} onLike={like} liked={liked} onSave={toggleSave} saved={saved} total={items.length}
             featured={
               // 관리자 픽 우선, 없으면 최신 작품이 자동으로 무대에 오른다 (무대는 비워두지 않는다)
@@ -429,7 +458,7 @@ export default function App() {
         {view === "noti" && <Noti list={notis} onBrowse={() => setView("feed")} onOpen={(pid) => { const p = items.find((x) => x.id === pid); if (p) openDetail(p); }} />}
         {view === "saved" && (
           <Bookmarks list={items.filter((p) => saved[p.id])} onOpen={openDetail} onBrowse={() => setView("feed")}
-            loggedIn={!!user} onLogin={() => { setAuthNext("saved"); setView("auth"); }}
+            loggedIn={!!user} onLogin={() => { setAuthNext("saved"); setView("auth"); }} chalLabel={chalLabel}
             onLike={like} liked={liked} onSave={toggleSave} saved={saved} firstIds={firstIds} />
         )}
         {view === "detail" && sel && (
@@ -439,14 +468,16 @@ export default function App() {
             isOwner={!!user && (items.find((x) => x.id === sel.id) || sel).builder === username}
             onSave={toggleSave} isSaved={!!saved[sel.id]} isFirst={firstIds.has(sel.id)}
             onTool={goTool} onEdit={() => startEdit(items.find((x) => x.id === sel.id) || sel)}
-            related={related} onOpen={openDetail} onShare={() => requireAuth("share") && setView("share")} />
+            related={related} onOpen={openDetail} onShare={() => requireAuth("share") && setView("share")}
+            challenge={chalById[(items.find((x) => x.id === sel.id) || sel).challenge_id] || null} onChallenge={goChallenge}
+            weekNo={weekOf[sel.id]} />
         )}
         {view === "auth" && (
           <Auth onDone={() => { setView(authNext || "feed"); setAuthNext(null); flash("환영합니다"); }}
             onCancel={() => setView("feed")} onOpenLegal={setLegalDoc} />
         )}
         {view === "share" && (
-          <Share builder={username} cats={cats} schemaReady={schemaReady} onSubmit={async (proj) => {
+          <Share builder={username} cats={cats} schemaReady={schemaReady} activeChallenge={activeChallenge} onSubmit={async (proj) => {
             try {
               const row = await db.insertProject({ ...proj, hue: (proj.title.length * 37) % 360 }, user.id);
               setItems((ps) => [row, ...ps]);
@@ -455,8 +486,12 @@ export default function App() {
           }} />
         )}
         {view === "edit" && editing && (
-          <Share key={editing.id} builder={username} cats={cats} schemaReady={schemaReady} initial={editing}
+          <Share key={editing.id} builder={username} cats={cats} schemaReady={schemaReady} initial={editing} activeChallenge={activeChallenge}
             onCancel={() => { openDetail(editing); setEditing(null); }} onSubmit={saveEdit} />
+        )}
+        {view === "archive" && (
+          <Archive stages={stages} challenges={challenges} items={items} onOpen={openDetail} onChallenge={goChallenge}
+            onShare={() => requireAuth("share") && setView("share")} />
         )}
         {view === "mine" && <Mine items={items} username={username} onShare={() => requireAuth("share") && setView("share")} onEdit={startEdit} onOpen={openDetail}
           loggedIn={!!user} onLogin={() => { setAuthNext("mine"); setView("auth"); }} />}
@@ -464,7 +499,8 @@ export default function App() {
           <Admin isAdmin={isAdmin} user={user} onGoLogin={() => { setAuthNext("admin"); setView("auth"); }}
             items={items} allComments={adminComments} onDeleteItem={deleteItem} onDeleteComment={deleteComment}
             stats={stats} users={users} onDeleteUser={deleteUser}
-            cats={cats} onAddCat={addCat} onDeleteCat={deleteCat} onPickFeatured={pickFeatured} />
+            cats={cats} onAddCat={addCat} onDeleteCat={deleteCat} onPickFeatured={pickFeatured}
+            challenges={challenges} onAddChallenge={addChallenge} onDeleteChallenge={removeChallenge} />
         )}
       </main>
       {isPhone && SHARE_BAR_VIEWS.includes(view) && (
@@ -552,7 +588,7 @@ function BrandMark() {
   );
 }
 
-function Header({ view, setView, savedCount, user, username, isAdmin, onShare, onLogout, onLogin, onBell, unread }) {
+function Header({ view, setView, savedCount, user, username, isAdmin, onShare, onLogout, onLogin, onBell, unread, hasArchive }) {
   const compact = useIsMobile(560); // 좁은 화면에선 라벨을 줄여 헤더 넘침 방지
   const Tab = ({ id, label, badge }) => (
     <button onClick={() => setView(id)} className="tab" aria-current={view === id ? "page" : undefined}
@@ -592,6 +628,7 @@ function Header({ view, setView, savedCount, user, username, isAdmin, onShare, o
         <Tab id="feed" label="쇼케이스" />
         <Tab id="saved" label="보관함" badge={savedCount || null} />
         <Tab id="mine" label="내 작품" />
+        {hasArchive && <Tab id="archive" label="무대 기록" />}
       </nav>
     </header>
   );
@@ -817,8 +854,9 @@ function howLine(p) {
 }
 
 // 말머리: 첫 작품 > 피드백 환영 > 가입 없이 체험 > 코드 공개 순
-function heads(p, isFirst) {
+function heads(p, isFirst, chLabel) {
   const h = [];
+  if (chLabel) h.push(chLabel);
   if (isFirst) h.push("첫 작품");
   if (p.ask) h.push("피드백 환영");
   if (p.no_signup) h.push("가입 없이 체험");
@@ -916,11 +954,14 @@ function Spotlight({ fill = "white", style }) {
   );
 }
 
-function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, onOpen, onLike, liked, onSave, saved, total, featured, firstIds, onShare }) {
+function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, onOpen, onLike, liked, onSave, saved, total, featured, firstIds, onShare,
+  weekOf = {}, activeChallenge, chalObj, chal, setChal, goChallenge, chalLabel = () => null, onArchive }) {
   const [copied, setCopied] = useState("");
   const chips = ["전체", ...cats];
   const toolMode = tool !== "전체";
-  const showFeat = featured && !toolMode && cat === "전체" && !q;
+  const chalMode = !!chal;
+  const showFeat = featured && !toolMode && !chalMode && cat === "전체" && !q;
+  const featWeek = featured && featured.featured_at ? weekOf[featured.id] : null;
   const grid = list.filter((p) => !showFeat || p.id !== featured.id);
   return (
     <div>
@@ -940,15 +981,15 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
           </div>
           <div style={S.cats} role="group" aria-label="용도">
             {chips.map((c) => (
-              <button key={c} onClick={() => setCat(c)} className="chip" aria-pressed={cat === c}
-                style={{ ...S.catChip, ...(cat === c ? S.catChipActive : {}) }}>
+              <button key={c} onClick={() => { setCat(c); setChal(null); }} className="chip" aria-pressed={!chalMode && cat === c}
+                style={{ ...S.catChip, ...(!chalMode && cat === c ? S.catChipActive : {}) }}>
                 {c}{c === "전체" && total > 0 ? ` ${total}` : ""}
               </button>
             ))}
           </div>
           {toolOptions.length > 0 && <label style={S.toolSel}>
             <span>만든 AI</span>
-            <select value={tool} onChange={(e) => setTool(e.target.value)} style={S.toolSelect}>
+            <select value={tool} onChange={(e) => { setTool(e.target.value); setChal(null); }} style={S.toolSelect}>
               <option value="전체">전체</option>
               {toolOptions.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
@@ -956,7 +997,27 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
         </div>
       </section>
 
-      {toolMode && (
+      {activeChallenge && !chalMode && !toolMode && (
+        <ChallengeBanner c={activeChallenge} count={null} onSee={() => goChallenge(activeChallenge.slug)} onJoin={onShare} />
+      )}
+
+      {chalMode && (
+        <div style={S.toolHead} className="rise-2">
+          <h2 style={S.toolH2}>
+            <Flag size={18} weight="fill" color={C.accentDark} aria-hidden="true" />
+            {chalObj ? `${chalObj.label} 참가작 ${list.length}개` : "찾는 챌린지가 없어요"}
+          </h2>
+          <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {chalObj && activeChallenge && chalObj.id === activeChallenge.id && (
+              <button className="chip" style={S.catChip} onClick={onShare}>+ 참가하기</button>
+            )}
+            <button className="chip" style={S.catChip} onClick={() => setChal(null)}>모든 작품 보기</button>
+          </span>
+          {chalObj && <p style={S.chalSub}>{chalObj.title}{chalObj.theme ? `. ${chalObj.theme}` : ""}</p>}
+        </div>
+      )}
+
+      {toolMode && !chalMode && (
         <div style={S.toolHead} className="rise-2">
           <h2 style={S.toolH2}><Sparkle size={18} weight="fill" color={C.accentDark} aria-hidden="true" /> {tool}로 만든 작품 {list.length}개</h2>
           <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -971,7 +1032,10 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
 
       {showFeat && (
         <section style={S.featWrap} className="rise-2">
-          <div style={S.featLabel}>이번 주의 무대</div>
+          <div style={S.featLabelRow}>
+            <span style={S.featLabel}>{featWeek ? `제${featWeek}회 이번 주의 무대` : "이번 주의 무대"}</span>
+            {featWeek && <button className="link" style={S.featArchive} onClick={onArchive}>지난 무대 보기</button>}
+          </div>
           <a href={`/?p=${featured.id}`} style={{ ...S.featCard, color: "inherit", textDecoration: "none" }}
             className="card-dark" onClick={(e) => { e.preventDefault(); onOpen(featured); }}>
             <Spotlight />
@@ -1002,24 +1066,26 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
       <section style={S.grid}>
         {grid.map((p, i) => (
           <Card key={p.id} p={p} i={i} onOpen={onOpen} onLike={onLike} isLiked={!!liked[p.id]}
-            onSave={onSave} isSaved={!!saved[p.id]} isFirst={firstIds.has(p.id)} />
+            onSave={onSave} isSaved={!!saved[p.id]} isFirst={firstIds.has(p.id)} chLabel={chalLabel(p)} />
         ))}
         {list.length > 0 && !q && (
           <button style={S.inviteCard} className="card card-rise" onClick={onShare}>
             <span style={S.inviteSpot} aria-hidden="true" />
             <b style={S.inviteTitle}>다음 무대는 당신 차례</b>
             <span style={S.inviteText}>
-              {toolMode ? `${tool}로 만든 작품이 있다면 올려주세요.` : "주말에 AI로 만든 작은 도구도 충분해요. 어떻게 만들었는지 나누면 첫 후기가 달려요."}
+              {chalMode && chalObj ? `${chalObj.label} 주제로 만든 작품이 있다면 올려주세요.`
+                : toolMode ? `${tool}로 만든 작품이 있다면 올려주세요.` : "주말에 AI로 만든 작은 도구도 충분해요. 어떻게 만들었는지 나누면 첫 후기가 달려요."}
             </span>
             <span style={S.inviteCta}>+ 작품 자랑하기</span>
           </button>
         )}
         {list.length === 0 && (
           <div style={{ ...S.empty, gridColumn: "1 / -1" }}>
-            {toolMode ? `아직 ${tool}로 만든 작품이 없습니다. 첫 번째 주인공이 되어보세요.` : "조건에 맞는 작품이 없습니다."}
-            {(q || cat !== "전체" || toolMode) && (
+            {chalMode ? "아직 참가작이 없어요. 첫 참가작의 주인공이 되어보세요."
+              : toolMode ? `아직 ${tool}로 만든 작품이 없습니다. 첫 번째 주인공이 되어보세요.` : "조건에 맞는 작품이 없습니다."}
+            {(q || cat !== "전체" || toolMode || chalMode) && (
               <div style={{ marginTop: 14 }}>
-                <button className="chip" style={S.catChip} onClick={() => { setQ(""); setCat("전체"); setTool("전체"); }}>검색과 필터 초기화</button>
+                <button className="chip" style={S.catChip} onClick={() => { setQ(""); setCat("전체"); setTool("전체"); setChal(null); }}>검색과 필터 초기화</button>
               </div>
             )}
           </div>
@@ -1029,12 +1095,88 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
   );
 }
 
+// D-day: 마감까지 남은 날 (오늘 마감이면 "오늘 마감")
+function dday(iso) {
+  const days = Math.ceil((new Date(iso) - Date.now()) / 86400000);
+  return days <= 0 ? "오늘 마감" : `D-${days}`;
+}
+const ymd = (iso) => new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
+
+function ChallengeBanner({ c, onSee, onJoin }) {
+  return (
+    <section style={S.chalBanner} className="rise-2" aria-labelledby="chal-h">
+      <div style={S.chalTop}>
+        <span style={S.chalLabel}><Flag size={14} weight="fill" aria-hidden="true" /> {c.label}</span>
+        <span style={S.chalDday}>{dday(c.ends_at)} · {ymd(c.ends_at)}까지</span>
+      </div>
+      <h2 id="chal-h" style={S.chalTitle}>{c.title}</h2>
+      {c.theme && <p style={S.chalTheme}>{c.theme}</p>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+        <button className="cta" style={S.cta} onClick={onJoin}>참가작 올리기</button>
+        <button className="chip" style={S.catChip} onClick={onSee}>참가작 보기</button>
+      </div>
+    </section>
+  );
+}
+
+// 무대 기록: 주간 무대 회차 + 월간 챌린지 목록
+function Archive({ stages, challenges, items, onOpen, onChallenge, onShare }) {
+  const now = Date.now();
+  const byId = Object.fromEntries(items.map((p) => [p.id, p]));
+  const entries = (c) => items.filter((p) => p.challenge_id === c.id).length;
+  return (
+    <div style={S.formWrap} className="rise">
+      <h1 style={S.formH1} className="rise-1">무대 기록</h1>
+      <p style={S.formSub} className="rise-2">매주 한 작품을 무대에 올리고, 매달 작은 주제로 함께 만들어요. 지나간 무대도 여기 남습니다.</p>
+
+      <h2 style={S.archH}>월간 챌린지</h2>
+      {challenges.length === 0 ? <p style={S.note}>아직 열린 챌린지가 없어요.</p> : challenges.map((c) => {
+        const live = now >= new Date(c.starts_at) && now <= new Date(c.ends_at);
+        const soon = now < new Date(c.starts_at);
+        return (
+          <div key={c.id} style={{ ...S.archRow, flexWrap: "wrap" }}>
+            <div style={{ minWidth: 0, flex: "1 1 240px" }}>
+              <div style={S.archMeta}>
+                <span style={{ ...S.archStatus, ...(live ? S.archLive : {}) }}>{live ? `진행 중 · ${dday(c.ends_at)}` : soon ? "예정" : "종료"}</span>
+                {c.label} · {ymd(c.starts_at)} ~ {ymd(c.ends_at)}
+              </div>
+              <b style={S.archTitle}>{c.title}</b>
+              <span style={S.archNote}>참가작 {entries(c)}개</span>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              {live && <button className="cta" style={{ ...S.cta, padding: "8px 12px", fontSize: 13 }} onClick={onShare}>참가하기</button>}
+              <button className="chip" style={S.catChip} onClick={() => onChallenge(c.slug)}>참가작 보기</button>
+            </div>
+          </div>
+        );
+      })}
+
+      <h2 style={S.archH}>이번 주의 무대 기록</h2>
+      {stages.length === 0 ? <p style={S.note}>첫 무대를 준비하고 있어요.</p> : [...stages].sort((a, b) => b.week_no - a.week_no).map((st) => {
+        const p = st.project_id ? byId[st.project_id] : null;
+        return (
+          <div key={st.id} style={S.archRow}>
+            <span style={S.weekNo}>제{st.week_no}회</span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={S.archMeta}>{ymd(st.picked_at)}{st.builder ? ` · @${st.builder}` : ""}</div>
+              {p
+                ? <button className="link" style={{ ...S.archTitle, ...S.archLink }} onClick={() => onOpen(p)}>{st.title}</button>
+                : <b style={{ ...S.archTitle, color: C.muted }}>{st.title} (내려간 작품)</b>}
+              {st.note && <span style={S.archNote}>“{st.note}”</span>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // 마우스 추적 글로우+틸트 — 호버 가능한 기기 & 모션 허용 사용자에게만
 const FANCY_HOVER = typeof window !== "undefined"
   && window.matchMedia("(hover: hover)").matches
   && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved, isFirst }) {
+function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved, isFirst, chLabel }) {
   const [burst, setBurst] = useState(false);
   const cardRef = useRef(null);
   const onMove = (e) => {
@@ -1056,7 +1198,7 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved, isFirst }) {
     onLike(p.id);
   };
   const doSave = (e) => { e.stopPropagation(); onSave(p.id); };
-  const hs = heads(p, isFirst).slice(0, 2); // 카드엔 말머리 최대 2개
+  const hs = heads(p, isFirst, chLabel).slice(0, 2); // 카드엔 말머리 최대 2개
   const how = howLine(p);
   const quiet = !p.likes && !p.comments;
   return (
@@ -1069,7 +1211,7 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved, isFirst }) {
           {/* 썸네일이 없으면 제목 포스터 — 작품마다 다른 색 무대 위에 제목이 조명을 받는다 */}
           {!p.thumb && <span style={{ ...S.coverTitle, color: coverInk(p.hue) }} aria-hidden="true">{p.title}</span>}
           {hs.length > 0 && (
-            <span style={S.heads}>{hs.map((h) => <span key={h} style={{ ...S.head, ...(h === "첫 작품" ? S.headFirst : {}) }}>{h}</span>)}</span>
+            <span style={S.heads}>{hs.map((h) => <span key={h} style={{ ...S.head, ...(h === "첫 작품" ? S.headFirst : {}), ...(/챌린지/.test(h) ? S.headChal : {}) }}>{h}</span>)}</span>
           )}
         </div>
         <div style={S.cardBody}>
@@ -1106,7 +1248,7 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved, isFirst }) {
   );
 }
 
-function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse, firstIds, loggedIn, onLogin }) {
+function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse, firstIds, loggedIn, onLogin, chalLabel }) {
   return (
     <div className="rise">
       <h1 style={S.formH1} className="rise-1">보관함</h1>
@@ -1129,7 +1271,7 @@ function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse, first
         <section style={S.grid}>
           {list.map((p, i) => (
             <Card key={p.id} p={p} i={i} onOpen={onOpen} onLike={onLike} isLiked={!!liked[p.id]}
-              onSave={onSave} isSaved={!!saved[p.id]} isFirst={firstIds.has(p.id)} />
+              onSave={onSave} isSaved={!!saved[p.id]} isFirst={firstIds.has(p.id)} chLabel={chalLabel(p)} />
           ))}
         </section>
       )}
@@ -1137,7 +1279,7 @@ function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse, first
   );
 }
 
-function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved, isOwner, isFirst, onTool, onEdit, related = [], onOpen, onShare }) {
+function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved, isOwner, isFirst, onTool, onEdit, related = [], onOpen, onShare, challenge, onChallenge, weekNo }) {
   const isLiked = !!liked[p.id];
   // 탭 제목·브라우저 기록에 작품 이름이 남도록
   useEffect(() => {
@@ -1269,9 +1411,19 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
           <div style={S.builderRow} className="rise-2">@{p.builder} 의 작품 · {p.cat}{p.form ? ` · ${p.form}` : ""}</div>
           <h1 style={S.detailTitle} className="rise-2">{p.title}</h1>
           <p style={S.detailDesc} className="rise-3">{p.story}</p>
+          {(challenge || weekNo) && (
+            <div style={{ ...S.tagRow, marginTop: 12 }}>
+              {weekNo && <span style={{ ...S.head, ...S.headFirst }}>제{weekNo}회 이번 주의 무대</span>}
+              {challenge && (
+                <button className="chip" style={{ ...S.head, ...S.headChal, cursor: "pointer" }} onClick={() => onChallenge(challenge.slug)}>
+                  {challenge.label} 참가작: {challenge.title}
+                </button>
+              )}
+            </div>
+          )}
           {hs.length > 0 && (
             <div style={{ ...S.tagRow, marginTop: 12 }}>
-              {hs.map((h) => <span key={h} style={{ ...S.head, ...(h === "첫 작품" ? S.headFirst : {}) }}>{h}</span>)}
+              {hs.map((h) => <span key={h} style={{ ...S.head, ...(h === "첫 작품" ? S.headFirst : {}), ...(/챌린지/.test(h) ? S.headChal : {}) }}>{h}</span>)}
             </div>
           )}
           <div style={S.reactBar} className="rise-3">
@@ -1417,7 +1569,7 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
 }
 
 // 작품 자랑하기 + 정보 보완하기(수정) 겸용 폼. initial 이 있으면 수정 모드.
-function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady }) {
+function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady, activeChallenge }) {
   const editing = !!initial;
   const [f, setF] = useState(() => ({
     title: initial?.title || "", story: initial?.story || "", demo: initial?.demo || "",
@@ -1429,6 +1581,7 @@ function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady }) {
     ask: initial?.ask || "", no_signup: !!initial?.no_signup,
     github: initial?.github || "", env: arr(initial?.env_vars).join(", "),
     sns: arr(initial?.sns).length ? arr(initial.sns) : [""], stacks: arr(initial?.stacks), thumb: initial?.thumb || "",
+    join: initial ? !!activeChallenge && initial.challenge_id === activeChallenge.id : false,
   }));
   const [customTool, setCustomTool] = useState("");
   const [thumbBusy, setThumbBusy] = useState(false);
@@ -1493,6 +1646,11 @@ function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady }) {
       env_vars: f.github.trim() ? envList : [],
       ...(f.thumb || editing ? { thumb: f.thumb || null } : {}), // 쿼리06 실행 전에도 등록이 깨지지 않게
       ...(editing ? {} : { builder: builder || "me" }),
+      // 진행 중인 챌린지가 있을 때만 이 열을 보낸다 (쿼리08 전에는 챌린지가 없으니 자연히 빠짐)
+      ...(activeChallenge ? {
+        challenge_id: f.join ? activeChallenge.id
+          : (initial?.challenge_id && initial.challenge_id !== activeChallenge.id ? initial.challenge_id : null),
+      } : {}),
     };
     setBusy(true);
     await onSubmit(payload);
@@ -1521,6 +1679,15 @@ function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady }) {
       )}
 
       <div className="rise-3">
+        {activeChallenge && (
+          <label style={{ ...S.chalJoin, ...(f.join ? S.chalJoinOn : {}) }}>
+            <input type="checkbox" checked={f.join} onChange={(e) => set("join", e.target.checked)} style={S.checkbox} />
+            <span>
+              <b style={{ display: "block", fontSize: 14.5 }}>{activeChallenge.label} 참가작으로 올리기</b>
+              <span style={{ fontSize: 13, color: C.sub }}>주제: {activeChallenge.title} · {dday(activeChallenge.ends_at)}</span>
+            </span>
+          </label>
+        )}
         <section style={S.formSec}>
           <h2 style={S.formSecH}>작품 <small style={S.formSecSmall}>필수</small></h2>
           <Field label="제목"><input style={S.in} value={f.title} maxLength={60} onChange={(e) => set("title", e.target.value)} placeholder="예: 영단어 받아쓰기 게임" /></Field>
@@ -1711,10 +1878,50 @@ function Mine({ items, username, onShare, onEdit, onOpen, loggedIn, onLogin }) {
   );
 }
 
+// 관리자: 새 챌린지 만들기. 기본값은 이번 달 1일~말일, 말머리 "N월 챌린지"
+function ChallengeForm({ onAdd }) {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const first = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`;
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const last = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(lastDay)}`;
+  const [c, setC] = useState({ title: "", theme: "", start: first, end: last });
+  const label = `${Number(c.start.slice(5, 7))}월 챌린지`;
+  const slug = c.start.slice(0, 7);
+  const ok = c.title.trim() && c.start && c.end && c.end >= c.start;
+  const submit = async () => {
+    if (!ok) return;
+    const done = await onAdd({
+      slug, label, title: c.title.trim(), theme: c.theme.trim() || null,
+      starts_at: new Date(`${c.start}T00:00:00+09:00`).toISOString(),
+      ends_at: new Date(`${c.end}T23:59:59+09:00`).toISOString(),
+    });
+    if (done) setC((s) => ({ ...s, title: "", theme: "" }));
+  };
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div style={S.catAddRow}>
+        <input style={{ ...S.in, flex: 1 }} value={c.title} maxLength={60} onChange={(e) => setC({ ...c, title: e.target.value })}
+          placeholder="주제 (예: 연말 정리 도우미 만들기)" aria-label="챌린지 주제" />
+      </div>
+      <div style={S.catAddRow}>
+        <input style={{ ...S.in, flex: 1 }} value={c.theme} maxLength={500} onChange={(e) => setC({ ...c, theme: e.target.value })}
+          placeholder="설명 (선택): 어떤 작품이면 좋을지 한두 문장" aria-label="챌린지 설명" />
+      </div>
+      <div style={{ ...S.catAddRow, flexWrap: "wrap" }}>
+        <input type="date" style={{ ...S.in, flex: "1 1 140px" }} value={c.start} onChange={(e) => setC({ ...c, start: e.target.value })} aria-label="시작일" />
+        <input type="date" style={{ ...S.in, flex: "1 1 140px" }} value={c.end} onChange={(e) => setC({ ...c, end: e.target.value })} aria-label="마감일" />
+        <button className="cta" style={{ ...S.cta, ...(ok ? {} : S.ctaOff) }} disabled={!ok} onClick={submit}>만들기</button>
+      </div>
+      <p style={S.note}>말머리는 "{label}", 주소는 /?challenge={slug} 로 만들어집니다. 같은 달 챌린지는 하나만 만들 수 있어요.</p>
+    </div>
+  );
+}
+
 // ── 관리자 콘솔 ─────────────────────────────────────────────
 // 더 이상 하드코딩 비밀번호가 없습니다. 권한은 서버의 profiles.role 로만 결정됩니다.
 // 실제 삭제 보호는 반드시 Supabase RLS 정책으로 서버에서 한 번 더 막아야 합니다(문서 참고).
-function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onDeleteComment, stats, users, onDeleteUser, cats, onAddCat, onDeleteCat, onPickFeatured }) {
+function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onDeleteComment, stats, users, onDeleteUser, cats, onAddCat, onDeleteCat, onPickFeatured, challenges = [], onAddChallenge, onDeleteChallenge }) {
   const [confirmId, setConfirmId] = useState(null);
   const [newCat, setNewCat] = useState("");
   const [featSel, setFeatSel] = useState("");
@@ -1788,7 +1995,20 @@ function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onD
           지정
         </button>
       </div>
-      <p style={S.note}>매주 월요일에 한 작품을 골라 지정하세요. 홈 최상단 히어로로 노출됩니다.</p>
+      <p style={S.note}>매주 월요일에 한 작품을 골라 지정하세요. 홈 최상단 히어로로 노출되고, 지정할 때마다 "제N회"로 무대 기록에 남습니다(쿼리08 필요).</p>
+
+      {/* ── 월간 챌린지 ── */}
+      <h2 style={S.secTitle}>월간 챌린지 ({challenges.length})</h2>
+      <ChallengeForm onAdd={onAddChallenge} />
+      {challenges.map((c) => (
+        <div key={c.id} style={{ ...S.msgCard, display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
+          <div style={{ minWidth: 0 }}>
+            <b>{c.label}: {c.title}</b>
+            <div style={S.note}>{ymd(c.starts_at)} ~ {ymd(c.ends_at)} · 참가작 {items.filter((p) => p.challenge_id === c.id).length}개 · /?challenge={c.slug}</div>
+          </div>
+          <button className="chip" style={S.delCancel} onClick={() => onDeleteChallenge(c.id)}>삭제</button>
+        </div>
+      ))}
 
       {/* ── 카테고리 관리 ── */}
       <h2 style={S.secTitle}>카테고리 관리 ({cats.length})</h2>
@@ -2045,6 +2265,27 @@ input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webki
 `;
 
 const S = {
+  headChal: { background: "#EEF1F4", borderColor: C.accentTint, color: C.accentDark },
+  featLabelRow: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 10 },
+  featArchive: { background: "none", border: "none", padding: "6px 0", fontSize: 13, color: C.accentDark, fontWeight: 500, cursor: "pointer" },
+  chalBanner: { border: `1px solid ${C.accentTint}`, background: "#EEF1F4", borderRadius: 16, padding: "18px 20px", margin: "0 0 28px" },
+  chalTop: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" },
+  chalLabel: { display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600, color: C.accentDark },
+  chalDday: { fontSize: 12.5, color: C.sub, fontVariantNumeric: "tabular-nums" },
+  chalTitle: { fontSize: 21, fontWeight: 600, letterSpacing: "-.02em", margin: "8px 0 0", color: C.ink },
+  chalTheme: { fontSize: 14, color: C.sub, lineHeight: 1.6, margin: "6px 0 0", maxWidth: "62ch" },
+  chalSub: { flexBasis: "100%", fontSize: 14, color: C.sub, margin: 0, lineHeight: 1.6 },
+  chalJoin: { display: "flex", gap: 12, alignItems: "flex-start", border: `1px solid ${C.line}`, borderRadius: 12, padding: "14px 16px", marginBottom: 18, cursor: "pointer", background: C.paper },
+  chalJoinOn: { borderColor: C.accentTint, background: "#EEF1F4" },
+  archH: { fontSize: 18, fontWeight: 600, letterSpacing: "-.02em", margin: "32px 0 12px", color: C.ink },
+  archRow: { display: "flex", gap: 14, alignItems: "center", padding: "14px 0", borderBottom: `1px solid ${C.line}` },
+  archMeta: { fontSize: 12.5, color: C.muted, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" },
+  archStatus: { fontSize: 11.5, fontWeight: 600, padding: "1px 7px", borderRadius: 5, background: C.chip, color: C.sub },
+  archLive: { background: C.accentDark, color: "#fff" },
+  archTitle: { display: "block", fontSize: 15.5, fontWeight: 600, color: C.ink, marginTop: 3 },
+  archLink: { background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" },
+  archNote: { display: "block", fontSize: 13, color: C.sub, marginTop: 3 },
+  weekNo: { flex: "none", width: 56, height: 56, borderRadius: 12, background: C.ink, color: "#F7F4EF", display: "grid", placeItems: "center", fontSize: 13.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" },
   inviteCard: { position: "relative", overflow: "hidden", textAlign: "left", cursor: "pointer", minHeight: 220, display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 8, padding: "22px 20px", borderRadius: 14, border: `1px dashed ${C.lineStrong}`, background: C.paperAlt, color: C.ink, font: "inherit" },
   inviteSpot: { position: "absolute", left: "50%", top: -80, width: 280, height: 260, transform: "translateX(-50%)", background: "radial-gradient(ellipse 40% 60% at 50% 20%, rgba(86,114,138,.16), transparent 70%)", pointerEvents: "none" },
   inviteTitle: { fontSize: 19, fontWeight: 600, letterSpacing: "-.02em", position: "relative" },
