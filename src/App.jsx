@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { supabase, isMock } from "./lib/supabase";
 import * as db from "./lib/db";
-import { LegalModal } from "./legal.jsx";
+// 약관/개인정보처리방침은 열 때만 내려받는다 (첫 화면 용량 줄이기)
+const LegalModal = React.lazy(() => import("./legal.jsx").then((m) => ({ default: m.LegalModal })));
 import {
   Heart, ChatCircle, Play, BookmarkSimple, Bell, GithubLogo, LinkSimple,
   Check, LockKey, Prohibit, Users, Package, X, MagnifyingGlass, ArrowSquareOut,
@@ -96,6 +97,7 @@ export default function App() {
   const [view, setView] = useState("feed");
   const [items, setItems] = useState([]);
   const [loaded, setLoaded] = useState(false); // 첫 작품 목록을 받기 전엔 빈 화면 문구 대신 자리표시
+  const [loadErr, setLoadErr] = useState(false); // 서버(DB)에 닿지 못함: "작품 없음"과 구분해서 보여준다
   const [sel, setSel] = useState(null);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("전체");
@@ -177,6 +179,14 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
+  // 서버에 닿지 못했을 때 "다시 불러오기" 버튼
+  const retryLoad = () => {
+    setLoaded(false);
+    db.fetchProjects()
+      .then((rows) => { setItems(rows); setLoadErr(false); setLoaded(true); })
+      .catch((e) => { console.error("[fetchProjects]", e); setLoadErr(true); setLoaded(true); });
+  };
+
   // 작품 목록은 처음 한 번 서버에서 불러온다. 로드 후 현재 URL에 맞는 화면을 연다.
   useEffect(() => {
     let active = true;
@@ -185,11 +195,12 @@ export default function App() {
         if (!active) return;
         setItems(rows);
         applyLocation(rows);
+        setLoadErr(false);
         setLoaded(true);
       })
       .catch((e) => {
         console.error("[fetchProjects]", e);
-        if (active) { setLoaded(true); flash("작품을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.", "error"); }
+        if (active) { setLoadErr(true); setLoaded(true); }
       });
     db.fetchCategories().then((cs) => { if (active && cs.length) setCats(cs); }).catch(() => {});
     db.fetchStageWeeks().then((r) => { if (active) setStages(r); }).catch(() => {});
@@ -449,6 +460,7 @@ export default function App() {
             weekOf={weekOf} activeChallenge={activeChallenge} chalObj={chalObj} chal={chal}
             setChal={setChal} goChallenge={goChallenge} chalLabel={chalLabel} onArchive={() => setView("archive")}
             onOpen={openDetail} onLike={like} liked={liked} onSave={toggleSave} saved={saved} total={items.length}
+            loadErr={loadErr} onRetry={retryLoad}
             featured={
               // 관리자 픽 우선, 없으면 최신 작품이 자동으로 무대에 오른다 (무대는 비워두지 않는다)
               [...items].filter((p) => p.featured_at).sort((a, b) => new Date(b.featured_at) - new Date(a.featured_at))[0]
@@ -517,7 +529,7 @@ export default function App() {
             className="toast-in">{toast.text}</div>
         )}
       </div>
-      {legalDoc && <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />}
+      {legalDoc && <React.Suspense fallback={null}><LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} /></React.Suspense>}
       <footer style={S.footer}>
         공유, 데모, 오픈소스는 전부 무료. 상업적 이용은 빌더에게 수익이 돌아가는 방식으로 준비 중이에요.
         <div style={S.footerLinks}>
@@ -864,6 +876,13 @@ function heads(p, isFirst, chLabel) {
   return h;
 }
 
+// 사용자가 넣은 링크는 http(s)만 연다. javascript: 같은 주소가 API로 직접 들어와도
+// 클릭 한 번에 이 사이트에서 스크립트가 실행되지 않도록 화면에서 한 번 더 거른다.
+function safeUrl(u) {
+  const s = String(u || "").trim();
+  return /^https?:\/\/[^\s]+$/i.test(s) ? s : null;
+}
+
 // github.com/user/repo/tree/main → https://github.com/user/repo (clone 주소)
 function repoBase(url) {
   const m = String(url || "").match(/^https?:\/\/(www\.)?github\.com\/([\w.-]+)\/([\w.-]+)/i);
@@ -955,7 +974,7 @@ function Spotlight({ fill = "white", style }) {
 }
 
 function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, onOpen, onLike, liked, onSave, saved, total, featured, firstIds, onShare,
-  weekOf = {}, activeChallenge, chalObj, chal, setChal, goChallenge, chalLabel = () => null, onArchive }) {
+  weekOf = {}, activeChallenge, chalObj, chal, setChal, goChallenge, chalLabel = () => null, onArchive, loadErr, onRetry }) {
   const [copied, setCopied] = useState("");
   const chips = ["전체", ...cats];
   const toolMode = tool !== "전체";
@@ -1079,10 +1098,20 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
             <span style={S.inviteCta}>+ 작품 자랑하기</span>
           </button>
         )}
-        {list.length === 0 && (
+        {list.length === 0 && loadErr && (
+          <div style={{ ...S.empty, gridColumn: "1 / -1" }} role="alert">
+            <b style={{ display: "block", color: C.ink, marginBottom: 6 }}>작품을 불러오지 못했어요</b>
+            잠깐 서버와 연결이 끊겼습니다. 작품은 그대로 있으니 조금 뒤 다시 시도해 주세요.
+            <div style={{ marginTop: 14 }}>
+              <button className="chip" style={S.catChip} onClick={onRetry}>다시 불러오기</button>
+            </div>
+          </div>
+        )}
+        {list.length === 0 && !loadErr && (
           <div style={{ ...S.empty, gridColumn: "1 / -1" }}>
             {chalMode ? "아직 참가작이 없어요. 첫 참가작의 주인공이 되어보세요."
-              : toolMode ? `아직 ${tool}로 만든 작품이 없습니다. 첫 번째 주인공이 되어보세요.` : "조건에 맞는 작품이 없습니다."}
+              : toolMode ? `아직 ${tool}로 만든 작품이 없습니다. 첫 번째 주인공이 되어보세요.`
+              : (q || cat !== "전체") ? "조건에 맞는 작품이 없습니다." : "아직 올라온 작품이 없어요. 첫 무대의 주인공이 되어보세요."}
             {(q || cat !== "전체" || toolMode || chalMode) && (
               <div style={{ marginTop: 14 }}>
                 <button className="chip" style={S.catChip} onClick={() => { setQ(""); setCat("전체"); setTool("전체"); setChal(null); }}>검색과 필터 초기화</button>
@@ -1317,6 +1346,8 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
   const hasHow = tools.length || facts.length || p.prompt || stacks.length;
   const hs = heads(p, isFirst);
   const repo = repoBase(p.github);
+  const demoHref = safeUrl(p.demo);
+  const ghHref = safeUrl(p.github);
 
   // 데스크톱: 본문(위·아래) | 사이드바 2단. 모바일: 소개 → 만든 방법 → 제작기 → 후기 → 가져가기 → 기타 정보 한 줄.
   const gridStyle = isMobile ? S.detailStack : S.detailGrid;
@@ -1324,16 +1355,16 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
     ? { ...S.buyBox, position: "static", top: "auto", boxShadow: "none", order: 3, padding: 18 }
     : { ...S.buyBox, gridColumn: 2, gridRow: "1 / span 2" };
 
-  const demoLink = (style, freePill) => (
-    <a href={p.demo} target="_blank" rel="noreferrer" style={style} className="cta"
+  const demoLink = (style, freePill) => demoHref && (
+    <a href={demoHref} target="_blank" rel="noreferrer" style={style} className="cta"
       onClick={() => onTrack(p, "demo")}>
       <Play size={15} weight="fill" /> 데모 써보기 <ArrowSquareOut size={14} aria-hidden="true" />
       {freePill && <span style={S.freePill}>무료</span>}
       <span className="sr-only">(새 탭에서 열림)</span>
     </a>
   );
-  const ghLink = (style, iconOnly) => (
-    <a href={p.github} target="_blank" rel="noreferrer" style={style} className="cta"
+  const ghLink = (style, iconOnly) => ghHref && (
+    <a href={ghHref} target="_blank" rel="noreferrer" style={style} className="cta"
       onClick={() => onTrack(p, "github")} aria-label={iconOnly ? "GitHub 소스 보기 (새 탭)" : undefined}>
       <GithubLogo size={iconOnly ? 18 : 15} />{!iconOnly && <> GitHub 소스 보기 <span style={S.osPill}>코드 공개</span></>}
     </a>
