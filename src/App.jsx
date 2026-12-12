@@ -6,7 +6,7 @@ const LegalModal = React.lazy(() => import("./legal.jsx").then((m) => ({ default
 import {
   Heart, ChatCircle, Play, BookmarkSimple, Bell, GithubLogo, LinkSimple,
   Check, LockKey, Prohibit, Users, Package, X, MagnifyingGlass, ArrowSquareOut,
-  Sparkle, Copy, GitFork, PencilSimple, Flag,
+  Copy, GitFork, PencilSimple, Flag,
 } from "@phosphor-icons/react";
 
 // ============================================================
@@ -531,6 +531,7 @@ export default function App() {
       </div>
       {legalDoc && <React.Suspense fallback={null}><LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} /></React.Suspense>}
       <footer style={S.footer}>
+        <div style={S.footerMark} aria-hidden="true">바이브스테이지</div>
         공유, 데모, 오픈소스는 전부 무료. 상업적 이용은 빌더에게 수익이 돌아가는 방식으로 준비 중이에요.
         <div style={S.footerLinks}>
           <button onClick={() => setLegalDoc("terms")} style={S.footerLink} className="link">이용약관</button>
@@ -592,10 +593,10 @@ function MockBanner() {
 // 무대 조명 마크: 위에서 떨어지는 빛 + 무대 바닥
 function BrandMark() {
   return (
-    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" style={{ flex: "none" }}>
-      <rect x="1" y="1" width="18" height="18" rx="5" fill={C.ink} />
-      <path d="M10 4 L15 14 H5 Z" fill="#F7F4EF" opacity=".9" />
-      <rect x="4" y="14.5" width="12" height="1.6" rx=".8" fill={C.accentTint} />
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" style={{ flex: "none" }}>
+      <rect x="0" y="0" width="22" height="22" fill={C.ink} />
+      <rect x="4" y="15" width="14" height="3" fill="#F3F3EF" />
+      <circle cx="11" cy="8.5" r="3.2" fill={C.signal} />
     </svg>
   );
 }
@@ -947,32 +948,6 @@ function Noti({ list, onOpen, onBrowse }) {
 }
 const pwScoreText = (s) => (s <= 1 ? "약함" : s === 2 ? "보통" : s === 3 ? "좋음" : "강함");
 
-// "이번 주의 무대" 스포트라이트 — 21st.dev의 Aceternity UI Spotlight(MIT, Manu Arora)를
-// Tailwind 없이 인라인 스타일로 이식. 어두운 무대 카드 위로 조명이 켜지는 연출.
-function Spotlight({ fill = "white", style }) {
-  return (
-    <svg
-      className="spotlight"
-      style={{ position: "absolute", zIndex: 1, pointerEvents: "none", height: "169%", width: "138%", opacity: 0, top: "-30%", left: "-10%", ...style }}
-      xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3787 2842" fill="none" aria-hidden="true"
-    >
-      <g filter="url(#vs_spot_blur)">
-        <ellipse cx="1924.71" cy="273.501" rx="1924.71" ry="273.501"
-          transform="matrix(-0.822377 -0.568943 -0.568943 0.822377 3631.88 2291.09)"
-          fill={fill} fillOpacity="0.21" />
-      </g>
-      <defs>
-        <filter id="vs_spot_blur" x="0.860352" y="0.838989" width="3785.16" height="2840.26"
-          filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
-          <feFlood floodOpacity="0" result="BackgroundImageFix" />
-          <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape" />
-          <feGaussianBlur stdDeviation="151" result="effect1_foregroundBlur" />
-        </filter>
-      </defs>
-    </svg>
-  );
-}
-
 function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, onOpen, onLike, liked, onSave, saved, total, featured, firstIds, onShare,
   weekOf = {}, activeChallenge, chalObj, chal, setChal, goChallenge, chalLabel = () => null, onArchive, loadErr, onRetry }) {
   const [copied, setCopied] = useState("");
@@ -985,7 +960,15 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
   return (
     <div>
       <section style={S.hero} className="rise" >
-        <h1 style={S.h1} className="rise-1">내가 만든 거,<br /><em style={S.em} className="hl-sweep">일단 자랑부터.</em></h1>
+        <div style={S.mast} className="rise-1">
+          <span><span className="onair" aria-hidden="true" /> 지금 무대에 {total}개 작품</span>
+          <span style={S.mastRight}>AI로 만든 것들의 공연 프로그램</span>
+        </div>
+        <div style={S.stamp} className="stamp" aria-hidden="true">
+          <b style={S.stampBig}>입장 무료</b>
+          <span>가입 없이 구경</span>
+        </div>
+        <h1 style={S.h1} className="rise-1">내가 만든 거,<br /><span style={S.em}>일단 자랑부터.</span></h1>
         <p style={S.heroP} className="rise-2">
           AI로 만든 작품을 무대에 올리고, 어떤 도구로 어떻게 만들었는지까지 나눠요. 써보고 후기를 남기고, 코드는 가져가세요.
         </p>
@@ -1038,7 +1021,7 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
 
       {toolMode && !chalMode && (
         <div style={S.toolHead} className="rise-2">
-          <h2 style={S.toolH2}><Sparkle size={18} weight="fill" color={C.accentDark} aria-hidden="true" /> {tool}로 만든 작품 {list.length}개</h2>
+          <h2 style={S.toolH2}>{tool}로 만든 작품 {list.length}개</h2>
           <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button className="chip" style={S.catChip}
               onClick={() => copyText(`${window.location.origin}/tool/${toolSlug(tool)}`, setCopied, "tool")}>
@@ -1052,12 +1035,11 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
       {showFeat && (
         <section style={S.featWrap} className="rise-2">
           <div style={S.featLabelRow}>
-            <span style={S.featLabel}>{featWeek ? `제${featWeek}회 이번 주의 무대` : "이번 주의 무대"}</span>
+            <span style={S.featLabel}><span className="onair" aria-hidden="true" /> {featWeek ? `제${featWeek}회 헤드라이너` : "이번 주 헤드라이너"}</span>
             {featWeek && <button className="link" style={S.featArchive} onClick={onArchive}>지난 무대 보기</button>}
           </div>
           <a href={`/?p=${featured.id}`} style={{ ...S.featCard, color: "inherit", textDecoration: "none" }}
             className="card-dark" onClick={(e) => { e.preventDefault(); onOpen(featured); }}>
-            <Spotlight />
             {/* 썸네일이 없으면 빈 틀 대신 무대 전체를 텍스트가 쓴다 — 조명 아래 제목이 주인공 */}
             {featured.thumb && (
               <div style={{ ...S.featThumb, background: thumbGrad(featured.hue) }}>
@@ -1089,7 +1071,7 @@ function Feed({ list, q, setQ, cat, setCat, cats, tool, setTool, toolOptions, on
         ))}
         {list.length > 0 && !q && (
           <button style={S.inviteCard} className="card card-rise" onClick={onShare}>
-            <span style={S.inviteSpot} aria-hidden="true" />
+            <span style={S.inviteNo}>No.{pad2(grid.length + 1)}  빈 자리</span>
             <b style={S.inviteTitle}>다음 무대는 당신 차례</b>
             <span style={S.inviteText}>
               {chalMode && chalObj ? `${chalObj.label} 주제로 만든 작품이 있다면 올려주세요.`
@@ -1135,7 +1117,7 @@ function ChallengeBanner({ c, onSee, onJoin }) {
   return (
     <section style={S.chalBanner} className="rise-2" aria-labelledby="chal-h">
       <div style={S.chalTop}>
-        <span style={S.chalLabel}><Flag size={14} weight="fill" aria-hidden="true" /> {c.label}</span>
+        <span style={S.chalLabel}><span className="onair" aria-hidden="true" /> {c.label} 진행 중</span>
         <span style={S.chalDday}>{dday(c.ends_at)} · {ymd(c.ends_at)}까지</span>
       </div>
       <h2 id="chal-h" style={S.chalTitle}>{c.title}</h2>
@@ -1200,27 +1182,8 @@ function Archive({ stages, challenges, items, onOpen, onChallenge, onShare }) {
   );
 }
 
-// 마우스 추적 글로우+틸트 — 호버 가능한 기기 & 모션 허용 사용자에게만
-const FANCY_HOVER = typeof window !== "undefined"
-  && window.matchMedia("(hover: hover)").matches
-  && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved, isFirst, chLabel }) {
   const [burst, setBurst] = useState(false);
-  const cardRef = useRef(null);
-  const onMove = (e) => {
-    if (!FANCY_HOVER || !cardRef.current) return;
-    const el = cardRef.current, r = el.getBoundingClientRect();
-    const x = e.clientX - r.left, y = e.clientY - r.top;
-    el.style.setProperty("--mx", `${x}px`);
-    el.style.setProperty("--my", `${y}px`);
-    el.style.setProperty("--rx", `${(y / r.height - 0.5) * -3.5}deg`);
-    el.style.setProperty("--ry", `${(x / r.width - 0.5) * 3.5}deg`);
-  };
-  const onLeave = () => {
-    const el = cardRef.current;
-    if (el) { el.style.setProperty("--rx", "0deg"); el.style.setProperty("--ry", "0deg"); }
-  };
   const doLike = (e) => {
     e.stopPropagation();
     if (!isLiked) { setBurst(true); setTimeout(() => setBurst(false), 500); }
@@ -1231,14 +1194,13 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved, isFirst, chLabel
   const how = howLine(p);
   const quiet = !p.likes && !p.comments;
   return (
-    <article ref={cardRef} onMouseMove={onMove} onMouseLeave={onLeave}
-      style={{ ...S.card, animationDelay: `${Math.min(i, 8) * 70}ms`, position: "relative" }} className="card card-rise">
-      <div className="card-glow" />
+    <article style={{ ...S.card, animationDelay: `${Math.min(i, 8) * 70}ms`, position: "relative" }} className="card card-rise">
       <a href={`/?p=${p.id}`} style={S.cardLink} onClick={(e) => { e.preventDefault(); onOpen(p); }}>
         <div style={{ ...S.cardThumb, background: p.thumb ? thumbGrad(p.hue) : coverGrad(p.hue) }}>
           {p.thumb && <img src={p.thumb} alt={p.title} style={S.thumbImg} loading="lazy" />}
           {/* 썸네일이 없으면 제목 포스터 — 작품마다 다른 색 무대 위에 제목이 조명을 받는다 */}
           {!p.thumb && <span style={{ ...S.coverTitle, color: coverInk(p.hue) }} aria-hidden="true">{p.title}</span>}
+          <span style={{ ...S.cardNo, ...(p.thumb ? S.cardNoOnImg : { color: coverInk(p.hue) }) }} aria-hidden="true">No.{pad2(i + 1)}</span>
           {hs.length > 0 && (
             <span style={S.heads}>{hs.map((h) => <span key={h} style={{ ...S.head, ...(h === "첫 작품" ? S.headFirst : {}), ...(/챌린지/.test(h) ? S.headChal : {}) }}>{h}</span>)}</span>
           )}
@@ -1247,7 +1209,7 @@ function Card({ p, i, onOpen, onLike, isLiked, onSave, isSaved, isFirst, chLabel
           <div style={S.builderRow}>@{p.builder} · {p.cat}</div>
           <h3 style={S.cardTitle}>{p.title}</h3>
           <p style={S.cardDesc}>{p.story}</p>
-          {how && <div style={S.howRow}><Sparkle size={14} weight="fill" color={C.accentDark} aria-hidden="true" /><span>{how}</span></div>}
+          {how && <div style={S.howRow}><span style={S.howKey}>만든 방법</span><span>{how}</span></div>}
         </div>
       </a>
       <div style={S.cardFoot}>
@@ -1372,7 +1334,7 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
 
   const howPanel = (
     <section style={S.howPanel} aria-labelledby="how-h">
-      <h2 id="how-h" style={S.panelH}><Sparkle size={16} weight="fill" color={C.accentDark} aria-hidden="true" /> 만든 방법</h2>
+      <h2 id="how-h" style={S.panelH}>만든 방법</h2>
       {hasHow ? (
         <>
           {tools.length > 0 && (
@@ -2226,32 +2188,41 @@ function StatCard({ label, value, icon, hint, wide }) {
 }
 
 // 썸네일 플레이스홀더 — 작품별 hue를 저채도 웜 틴트로 (전부 똑같은 크림색 방지, 채도 ≤22%로 웜 무드 유지)
-const thumbGrad = (hue = 40) => `linear-gradient(165deg, hsl(${hue} 22% 96%) 0%, hsl(${hue} 18% 90%) 100%)`;
-// 썸네일 없는 작품의 제목 포스터 — 위에서 떨어지는 무대 조명 + 작품별 색. 웜 무드 안에서 서로 구분될 만큼만 채도를 올린다.
-const coverGrad = (hue = 40) =>
-  `radial-gradient(110% 85% at 50% -15%, hsl(${hue} 45% 97% / .95) 0%, transparent 62%), linear-gradient(170deg, hsl(${hue} 34% 89%) 0%, hsl(${hue} 30% 80%) 100%)`;
-const coverInk = (hue = 40) => `hsl(${hue} 34% 24%)`;
+const thumbGrad = () => C.paperAlt;
+// 썸네일 없는 작품의 포스터 — 그라데이션 없이 단색 잉크 4종을 작품마다 돌려 쓴다 (공연 포스터처럼)
+const POSTER = [
+  { bg: "#0B1220", ink: "#F3F3EF" },
+  { bg: "#1E3A5F", ink: "#F3F3EF" },
+  { bg: "#DADBD3", ink: "#0B1220" },
+  { bg: "#5B6B7F", ink: "#FFFFFF" },
+];
+const poster = (hue = 40) => POSTER[Math.abs(Math.round(hue / 47)) % POSTER.length];
+const coverGrad = (hue) => poster(hue).bg;
+const coverInk = (hue) => poster(hue).ink;
+const pad2 = (n) => String(n).padStart(2, "0");
 
 // ============================================================
 //  스타일 — Warm & Intentional (Attio/Linear 무드 + 온기)
 //  웜 화이트 배경 + 웜 잉크 + 웜 헤어라인. 슬레이트 블루는 포인트에만.
 // ============================================================
 const C = {
-  bg: "#FDFCFA", paper: "#FDFCFA", paperAlt: "#F7F4EF",
-  ink: "#1C1917", sub: "#57534E", muted: "#78716C", // muted는 WCAG 4.5:1 충족(#FDFCFA 위 ≈4.8:1)
-  line: "#E7E2DB", lineStrong: "#D9D2C7",
-  accent: "#647E93",        // 포커스 링·틴트 등 장식 전용 슬레이트 블루 (텍스트엔 accentDark — AA)
-  accentDark: "#56728A",    // 버튼 배경·링크 텍스트 (흰 글씨 대비 AA 확보)
-  accentTint: "#DBE0E5",
-  accentDeep: "#47617A",    // 연한 블루 면(#EEF1F4) 위 작은 글씨용 (AA 5.7:1)    // 히어로 하이라이트 밑줄
-  danger: "#B3402E",        // 오류 전용 웜 테라코타 (#FDFCFA 위 AA) — 포커스 색과 구분
-  chip: "#F2EFE9",
+  bg: "#F3F3EF", paper: "#F3F3EF", paperAlt: "#E8E8E2",
+  ink: "#0B1220", sub: "#3A4252", muted: "#5C6370", // muted: #F3F3EF 위 5.6:1 (AA)
+  line: "#CFD0CA", lineStrong: "#0B1220",            // 얇은 구분선은 line, 구조를 잡는 선은 잉크(lineStrong)
+  accent: "#1E3A5F",        // 포커스 링 (네이비)
+  accentDark: "#1E3A5F",    // 링크·선택 상태 텍스트 (#F3F3EF 위 10:1)
+  accentTint: "#D3DAE4",
+  accentDeep: "#1E3A5F",
+  signal: "#E23B1E",        // 무대 위 '진행 중' 표시등 전용. 다른 곳엔 쓰지 않는다
+  danger: "#B3402E",
+  chip: "#E3E3DD",
 };
+const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Pretendard', monospace"; // 영문·숫자만 고정폭, 한글은 Pretendard로 떨어진다
 // 거의 플랫 — 깊이는 웜 헤어라인이 만든다. 섀도는 hover에만 아주 옅게(웜 틴트).
 const SH = {
   rest: "none",
-  hover: "0 1px 2px rgba(28,25,23,.06)",
-  float: "0 1px 3px rgba(28,25,23,.07)",
+  hover: "none",
+  float: "none",
   modal: "0 12px 40px rgba(28,25,23,.14)",
 };
 
@@ -2271,21 +2242,17 @@ button, a, input, select, textarea, [role="button"] { touch-action: manipulation
 
 .card { transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
 
-/* 21st.dev 스타일 마우스 추적 글로우 — 커서 위치(--mx,--my)에 슬레이트 블루 광원 */
-.card-glow { position:absolute; inset:0; opacity:0; transition:opacity .3s ease; pointer-events:none; z-index:3;
-  background: radial-gradient(360px circle at var(--mx,50%) var(--my,50%), rgba(100,126,147,.13), transparent 65%); }
-/* hover 효과는 호버 가능한 기기에서만 — 터치 기기에서 탭 후 hover가 눌러붙는 것 방지 */
+/* hover: 장식 효과 없이 잉크 테두리만 두꺼워진다 (터치 기기 제외) */
 @media (hover: hover) {
-  .card:hover { border-color: ${C.lineStrong}; box-shadow: ${SH.hover}; transform: perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(-2px); }
-  .card:hover .card-glow { opacity:1; }
-  .card-dark:hover { border-color: #4A453F; transform: translateY(-2px); }
+  .card:hover { box-shadow: inset 0 0 0 1px ${C.ink}; }
+  .card:hover h3 { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+  .card-dark:hover h2 { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 3px; }
+  .cta:hover { background: ${C.accentDark} !important; }
 }
-/* 다크 무대 카드 — 라이트 카드의 hover(밝은 헤어라인·틸트)를 상속받지 않는 전용 클래스 */
-.card-dark { cursor:pointer; transition: border-color .18s ease, transform .18s ease; }
+.card-dark { cursor:pointer; }
 
 .cta { transition: transform .15s ease, background .15s ease, border-color .15s ease, opacity .15s ease; }
-.cta:hover { transform: translateY(-1px); }
-.cta:active { transform: translateY(0); }
+.cta:active { transform: translateY(1px); }
 .cta:disabled { cursor: default; }
 .cta:disabled:hover, .cta:disabled:active { transform: none; }
 
@@ -2312,20 +2279,11 @@ button, a, input, select, textarea, [role="button"] { touch-action: manipulation
 .toast-in { animation: toastUp .28s cubic-bezier(.2,.8,.2,1); }
 @keyframes toastUp { from{opacity:0; transform: translate(-50%,16px);} to{opacity:1; transform: translate(-50%,0);} }
 
-/* 히어로 하이라이트 마커 스윕 — 형광펜을 왼→오로 긋는 등장 모션
-   (모션 비허용 사용자는 애니메이션 없이 완성된 하이라이트를 바로 본다) */
-.hl-sweep { background-size: 100% 100%; background-repeat: no-repeat; background-position: left bottom; }
-@media (prefers-reduced-motion: no-preference) {
-  .hl-sweep { background-size: 0% 100%; animation: hlSweep .8s cubic-bezier(.2,.7,.2,1) .55s forwards; }
-}
-@keyframes hlSweep { to { background-size: 100% 100%; } }
-
-/* 21st.dev Aceternity Spotlight 등장 모션 — 무대 조명이 스윽 켜진다 */
-@keyframes vsSpotlight {
-  0%   { opacity: 0; transform: translate(-72%, -62%) scale(.5); }
-  100% { opacity: 1; transform: translate(-50%, -40%) scale(1); }
-}
-.spotlight { animation: vsSpotlight 2s ease .75s 1 forwards; }
+/* 무대 위 '진행 중' 표시등 */
+@keyframes onair { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+.onair { display:inline-block; width:8px; height:8px; border-radius:50%; background:${C.signal}; animation: onair 1.6s ease-in-out infinite; }
+.stamp { transform: rotate(7deg); }
+@media (max-width: 720px) { .stamp { display: none !important; } }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
@@ -2337,7 +2295,7 @@ button, a, input, select, textarea, [role="button"] { touch-action: manipulation
 .skip-link { position: absolute; left: -9999px; z-index: 200; }
 .skip-link:focus {
   left: 12px; top: 12px; position: fixed;
-  background: ${C.ink}; color: #fff; padding: 10px 16px; border-radius: 8px;
+  background: ${C.ink}; color: #fff; padding: 10px 16px; border-radius: 0;
   font-size: 13px; text-decoration: none;
 }
 
@@ -2350,7 +2308,7 @@ input::placeholder, textarea::placeholder { color: ${C.muted}; opacity: 1; }
 
 /* 키보드 사용자용 포커스 표시 — 마우스 클릭엔 안 뜨고 Tab 이동에만 뜬다 */
 button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
-  outline: 2px solid ${C.accent}; outline-offset: 2px; border-radius: 4px;
+  outline: 2px solid ${C.accent}; outline-offset: 2px; border-radius: 0;
 }
 input[type="checkbox"]:focus-visible, input[type="file"]:focus-visible {
   outline: 2px solid ${C.accent}; outline-offset: 2px;
@@ -2373,65 +2331,67 @@ input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webki
 `;
 
 const S = {
-  confirmBox: { marginTop: 12, padding: "12px 14px", borderRadius: 10, border: "1px solid #E8C9C0", background: "#FBF1EE" },
-  headChal: { background: "#EEF1F4", borderColor: C.accentTint, color: C.accentDeep },
+  confirmBox: { marginTop: 12, padding: "12px 14px", borderRadius: 0, border: "1px solid #E8C9C0", background: "#FBF1EE" },
+  headChal: { background: C.accentDark, borderColor: C.accentDark, color: "#fff" },
   featLabelRow: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 10 },
   featArchive: { background: "none", border: "none", padding: "6px 0", fontSize: 13, color: C.accentDark, fontWeight: 500, cursor: "pointer" },
-  chalBanner: { border: `1px solid ${C.accentTint}`, background: "#EEF1F4", borderRadius: 16, padding: "18px 20px", margin: "0 0 28px" },
+  chalBanner: { borderTop: `2px solid ${C.ink}`, borderBottom: `1px solid ${C.ink}`, background: "transparent", borderRadius: 0, padding: "18px 0 20px", margin: "0 0 36px" },
   chalTop: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" },
-  chalLabel: { display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600, color: C.accentDeep },
-  chalDday: { fontSize: 12.5, color: C.sub, fontVariantNumeric: "tabular-nums" },
-  chalTitle: { fontSize: 21, fontWeight: 600, letterSpacing: "-.02em", margin: "8px 0 0", color: C.ink },
+  chalLabel: { display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, fontFamily: MONO, color: C.ink, letterSpacing: ".02em" },
+  chalDday: { fontSize: 12, color: C.sub, fontFamily: MONO, fontVariantNumeric: "tabular-nums" },
+  chalTitle: { fontSize: "clamp(22px, 4vw, 30px)", fontWeight: 800, letterSpacing: "-.035em", margin: "10px 0 0", color: C.ink },
   chalTheme: { fontSize: 14, color: C.sub, lineHeight: 1.6, margin: "6px 0 0", maxWidth: "62ch" },
   chalSub: { flexBasis: "100%", fontSize: 14, color: C.sub, margin: 0, lineHeight: 1.6 },
-  chalJoin: { display: "flex", gap: 12, alignItems: "flex-start", border: `1px solid ${C.line}`, borderRadius: 12, padding: "14px 16px", marginBottom: 18, cursor: "pointer", background: C.paper },
-  chalJoinOn: { borderColor: C.accentTint, background: "#EEF1F4" },
+  chalJoin: { display: "flex", gap: 12, alignItems: "flex-start", border: `1px solid ${C.line}`, borderRadius: 0, padding: "14px 16px", marginBottom: 18, cursor: "pointer", background: C.paper },
+  chalJoinOn: { borderColor: C.accentTint, background: C.paperAlt },
   archH: { fontSize: 18, fontWeight: 600, letterSpacing: "-.02em", margin: "32px 0 12px", color: C.ink },
   archRow: { display: "flex", gap: 14, alignItems: "center", padding: "14px 0", borderBottom: `1px solid ${C.line}` },
   archMeta: { fontSize: 12.5, color: C.muted, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" },
-  archStatus: { fontSize: 11.5, fontWeight: 600, padding: "1px 7px", borderRadius: 5, background: C.chip, color: C.sub },
-  archLive: { background: C.accentDark, color: "#fff" },
+  archStatus: { fontSize: 11.5, fontWeight: 600, padding: "1px 7px", borderRadius: 0, background: C.chip, color: C.sub },
+  archLive: { background: C.ink, color: "#F3F3EF" },
   archTitle: { display: "block", fontSize: 15.5, fontWeight: 600, color: C.ink, marginTop: 3 },
   archLink: { background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" },
   archNote: { display: "block", fontSize: 13, color: C.sub, marginTop: 3 },
-  weekNo: { flex: "none", width: 56, height: 56, borderRadius: 12, background: C.ink, color: "#F7F4EF", display: "grid", placeItems: "center", fontSize: 13.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" },
-  inviteCard: { position: "relative", overflow: "hidden", textAlign: "left", cursor: "pointer", minHeight: 220, display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 8, padding: "22px 20px", borderRadius: 14, border: `1px dashed ${C.lineStrong}`, background: C.paperAlt, color: C.ink, font: "inherit" },
-  inviteSpot: { position: "absolute", left: "50%", top: -80, width: 280, height: 260, transform: "translateX(-50%)", background: "radial-gradient(ellipse 40% 60% at 50% 20%, rgba(86,114,138,.16), transparent 70%)", pointerEvents: "none" },
-  inviteTitle: { fontSize: 19, fontWeight: 600, letterSpacing: "-.02em", position: "relative" },
+  weekNo: { flex: "none", width: 56, height: 56, borderRadius: 0, background: C.ink, color: "#F3F3EF", display: "grid", placeItems: "center", fontSize: 13.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" },
+  inviteCard: { position: "relative", overflow: "hidden", textAlign: "left", cursor: "pointer", minHeight: 260, display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 8, padding: "22px 20px", borderRadius: 0, border: "none", borderRight: `1px solid ${C.ink}`, borderBottom: `1px solid ${C.ink}`, backgroundImage: `repeating-linear-gradient(-45deg, transparent 0 10px, ${C.chip} 10px 11px)`, backgroundColor: C.paper, color: C.ink, font: "inherit" },
+  inviteSpot: { display: "none" },
+  inviteNo: { position: "absolute", top: 12, left: 14, fontFamily: MONO, fontSize: 12, color: C.sub, whiteSpace: "pre" },
+  inviteTitle: { fontSize: 26, fontWeight: 800, letterSpacing: "-.04em", position: "relative", lineHeight: 1.1 },
   inviteText: { fontSize: 13.5, color: C.sub, lineHeight: 1.55, position: "relative", maxWidth: "34ch" },
-  inviteCta: { marginTop: 8, alignSelf: "flex-start", background: C.accentDark, color: "#fff", borderRadius: 9, padding: "8px 14px", fontSize: 13.5, fontWeight: 600, position: "relative" },
+  inviteCta: { marginTop: 10, alignSelf: "flex-start", background: C.ink, color: "#F3F3EF", borderRadius: 0, padding: "10px 16px", fontSize: 14, fontWeight: 600, position: "relative" },
   relWrap: { marginTop: 48, paddingTop: 28, borderTop: `1px solid ${C.line}` },
   relH: { fontSize: 19, fontWeight: 600, letterSpacing: "-.02em", margin: "0 0 14px", color: C.ink },
   relGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 12 },
-  relCard: { display: "flex", alignItems: "center", gap: 12, padding: 12, border: `1px solid ${C.line}`, borderRadius: 12, background: C.paper, color: "inherit", textDecoration: "none", minWidth: 0 },
-  relSwatch: { flex: "none", width: 56, height: 56, borderRadius: 10, border: `1px solid ${C.line}`, overflow: "hidden" },
+  relCard: { display: "flex", alignItems: "center", gap: 12, padding: 12, border: `1px solid ${C.line}`, borderRadius: 0, background: C.paper, color: "inherit", textDecoration: "none", minWidth: 0 },
+  relSwatch: { flex: "none", width: 56, height: 56, borderRadius: 0, border: `1px solid ${C.line}`, overflow: "hidden" },
   relImg: { width: "100%", height: "100%", objectFit: "cover", display: "block" },
   relTitle: { display: "block", fontSize: 14.5, fontWeight: 600, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
   relDesc: { display: "block", fontSize: 12.5, color: C.sub, marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
-  relInvite: { display: "flex", flexDirection: "column", justifyContent: "center", gap: 2, padding: "12px 14px", border: `1px dashed ${C.lineStrong}`, borderRadius: 12, background: C.paperAlt, textAlign: "left", cursor: "pointer", font: "inherit", minWidth: 0 },
-  skelLine: { display: "block", height: 14, borderRadius: 6, background: C.chip, marginTop: 8 },
-  skelBlock: { display: "block", width: "100%", borderRadius: 12, background: C.chip },
+  relInvite: { display: "flex", flexDirection: "column", justifyContent: "center", gap: 2, padding: "12px 14px", border: `1px dashed ${C.lineStrong}`, borderRadius: 0, background: C.paperAlt, textAlign: "left", cursor: "pointer", font: "inherit", minWidth: 0 },
+  skelLine: { display: "block", height: 14, borderRadius: 0, background: C.chip, marginTop: 8 },
+  skelBlock: { display: "block", width: "100%", borderRadius: 0, background: C.chip },
   cmtTime: { fontSize: 12, color: C.muted, fontWeight: 400 },
   // ── 첫 묶음: 분류, 만든 방법, 제작기, 후기 종류 ──
   heads: { position: "absolute", top: 12, right: 12, display: "flex", gap: 5, zIndex: 2 },
-  head: { display: "inline-block", background: "rgba(253,252,250,.94)", border: `1px solid ${C.line}`, color: C.ink, padding: "2px 8px", borderRadius: 6, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap" },
-  headFirst: { background: C.ink, color: "#fff", borderColor: C.ink },
-  howRow: { display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 500, color: C.ink },
+  head: { display: "inline-block", background: "#F3F3EF", border: `1px solid ${C.ink}`, color: C.ink, padding: "2px 7px", borderRadius: 0, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap" },
+  headFirst: { background: C.signal, color: "#fff", borderColor: C.signal },
+  howRow: { display: "flex", alignItems: "baseline", gap: 8, fontSize: 13, fontWeight: 500, color: C.ink, borderTop: `1px dashed ${C.line}`, paddingTop: 10 },
+  howKey: { fontFamily: MONO, fontSize: 11, color: C.muted, flex: "none" },
   firstNudge: { fontSize: 12.5, color: C.accentDark, fontWeight: 500 },
   toolSel: { display: "inline-flex", alignItems: "center", gap: 8, marginTop: 14, fontSize: 13, color: C.sub },
-  toolSelect: { padding: "7px 10px", border: `1px solid ${C.line}`, borderRadius: 8, background: C.paper, fontSize: 13.5, color: C.ink, minHeight: 36 },
+  toolSelect: { padding: "7px 10px", border: `1px solid ${C.line}`, borderRadius: 0, background: C.paper, fontSize: 13.5, color: C.ink, minHeight: 36 },
   toolHead: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", margin: "8px 0 20px" },
   toolH2: { fontSize: 20, fontWeight: 600, letterSpacing: "-.02em", margin: 0, display: "inline-flex", alignItems: "center", gap: 8, color: C.ink },
-  howPanel: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 14, padding: "16px 16px 14px", margin: "4px 0 8px" },
+  howPanel: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 0, padding: "16px 16px 14px", margin: "4px 0 8px" },
   panelH: { fontSize: 15, fontWeight: 600, margin: "0 0 12px", display: "flex", alignItems: "center", gap: 6, color: C.ink },
   toolRow: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 },
-  toolChip: { display: "inline-flex", alignItems: "center", gap: 6, background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 999, padding: "5px 11px 5px 5px", fontSize: 13, fontWeight: 600, color: C.ink, cursor: "pointer", minHeight: 32 },
+  toolChip: { display: "inline-flex", alignItems: "center", gap: 6, background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 0, padding: "5px 11px 5px 5px", fontSize: 13, fontWeight: 600, color: C.ink, cursor: "pointer", minHeight: 32 },
   toolDot: { width: 20, height: 20, borderRadius: "50%", display: "inline-grid", placeItems: "center", color: "#fff", fontSize: 10.5, fontWeight: 700 },
   facts: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(88px, 1fr))", gap: 8, marginBottom: 12 },
-  fact: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 10px" },
+  fact: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: "8px 10px" },
   factK: { display: "block", fontSize: 11.5, color: C.muted },
   factV: { fontSize: 14, fontWeight: 600, color: C.ink },
-  promptBox: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 10, padding: "10px 12px" },
+  promptBox: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: "10px 12px" },
   promptHead: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, color: C.muted, gap: 8 },
   promptText: { margin: "6px 0 0", fontSize: 14, lineHeight: 1.6, color: C.ink, whiteSpace: "pre-line" },
   miniBtn: { background: "none", border: "none", color: C.accentDark, fontSize: 12.5, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, padding: "6px 4px", margin: "-6px -4px" },
@@ -2440,87 +2400,92 @@ const S = {
   makingH: { fontSize: 19, fontWeight: 600, letterSpacing: "-.02em", margin: "0 0 4px", color: C.ink },
   qText: { fontSize: 13.5, fontWeight: 600, color: C.accentDark, margin: "16px 0 4px" },
   aText: { fontSize: 15.5, lineHeight: 1.7, color: C.ink, margin: 0, whiteSpace: "pre-line", maxWidth: "68ch" },
-  askBox: { background: "#EEF1F4", border: `1px solid ${C.accentTint}`, borderRadius: 14, padding: "14px 16px", margin: "28px 0 0" },
+  askBox: { background: C.paperAlt, border: `1px solid ${C.accentTint}`, borderRadius: 0, padding: "14px 16px", margin: "28px 0 0" },
   askLabel: { fontSize: 12, fontWeight: 600, color: C.accentDeep },
   askText: { margin: "4px 0 0", fontSize: 16, fontWeight: 600, letterSpacing: "-.01em", color: C.ink, lineHeight: 1.5 },
   kindRow: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 },
-  kindChip: { background: C.paper, borderWidth: 1, borderStyle: "solid", borderColor: C.line, padding: "6px 11px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: C.sub, minHeight: 34 },
+  kindChip: { background: C.paper, borderWidth: 1, borderStyle: "solid", borderColor: C.line, padding: "6px 11px", borderRadius: 0, fontSize: 13, cursor: "pointer", color: C.sub, minHeight: 34 },
   cmtWho: { display: "flex", alignItems: "center", gap: 6, marginBottom: 4, fontSize: 13 },
-  kindTag: { fontSize: 11, fontWeight: 600, padding: "1px 6px", borderRadius: 5, background: C.chip, color: C.sub },
-  takePanel: { border: `1px solid ${C.line}`, borderRadius: 14, padding: "16px 16px 14px", margin: "24px 0 8px", background: C.paper },
+  kindTag: { fontSize: 11, fontWeight: 600, padding: "1px 6px", borderRadius: 0, background: C.chip, color: C.sub },
+  takePanel: { border: `1px solid ${C.line}`, borderRadius: 0, padding: "16px 16px 14px", margin: "24px 0 8px", background: C.paper },
   takeCnt: { fontSize: 12.5, color: C.muted, margin: "-6px 0 10px" },
-  cmdRow: { display: "flex", alignItems: "center", gap: 8, background: C.ink, borderRadius: 10, padding: "6px 6px 6px 12px" },
-  cmdText: { flex: 1, minWidth: 0, color: "#F7F4EF", fontSize: 12.5, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
-  cmdCopy: { flex: "none", background: "rgba(255,255,255,.12)", border: "none", color: "#fff", fontSize: 12.5, fontWeight: 600, borderRadius: 7, padding: "7px 11px", cursor: "pointer" },
+  cmdRow: { display: "flex", alignItems: "center", gap: 8, background: C.ink, borderRadius: 0, padding: "6px 6px 6px 12px" },
+  cmdText: { flex: 1, minWidth: 0, color: "#F3F3EF", fontSize: 12.5, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  cmdCopy: { flex: "none", background: "rgba(255,255,255,.12)", border: "none", color: "#fff", fontSize: 12.5, fontWeight: 600, borderRadius: 0, padding: "7px 11px", cursor: "pointer" },
   envLine: { fontSize: 12.5, color: C.sub, margin: "10px 0 0", lineHeight: 2 },
-  envCode: { background: C.chip, borderRadius: 5, padding: "2px 6px", fontSize: 12, color: C.ink, marginLeft: 4 },
+  envCode: { background: C.chip, borderRadius: 0, padding: "2px 6px", fontSize: 12, color: C.ink, marginLeft: 4 },
   takeNote: { fontSize: 12, color: C.muted, margin: "8px 0 0", lineHeight: 1.5 },
   formSec: { borderTop: `1px solid ${C.line}`, paddingTop: 22, marginTop: 8, marginBottom: 8 },
   formSecH: { fontSize: 17, fontWeight: 600, margin: "0 0 14px", display: "flex", justifyContent: "space-between", alignItems: "baseline", color: C.ink, letterSpacing: "-.015em" },
   formSecSmall: { fontSize: 12.5, fontWeight: 500, color: C.muted },
   formHint: { fontSize: 13, color: C.muted, margin: "-8px 0 14px" },
   fieldHint: { fontStyle: "normal", fontWeight: 500, color: C.accentDark, fontSize: 12, marginLeft: 6 },
-  formChip: { background: C.paper, borderWidth: 1, borderStyle: "solid", borderColor: C.line, padding: "7px 12px", borderRadius: 8, fontSize: 13.5, cursor: "pointer", color: C.sub, minHeight: 36 },
-  fold: { border: `1px solid ${C.line}`, borderRadius: 10, padding: "11px 14px", marginBottom: 8, background: C.paper },
+  formChip: { background: C.paper, borderWidth: 1, borderStyle: "solid", borderColor: C.line, padding: "7px 12px", borderRadius: 0, fontSize: 13.5, cursor: "pointer", color: C.sub, minHeight: 36 },
+  fold: { border: `1px solid ${C.line}`, borderRadius: 0, padding: "11px 14px", marginBottom: 8, background: C.paper },
   foldSum: { cursor: "pointer", fontSize: 14.5, color: C.ink, fontWeight: 500 },
   checkRow: { display: "flex", alignItems: "center", gap: 10, fontSize: 14.5, color: C.ink, marginBottom: 18, cursor: "pointer", minHeight: 36 },
   checkbox: { width: 18, height: 18, accentColor: C.accentDark, margin: 0 },
   warnText: { color: C.muted, fontSize: 12, marginTop: 5, display: "block" },
-  schemaNote: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 10, padding: "10px 14px", fontSize: 13, color: C.sub, margin: "-12px 0 20px", lineHeight: 1.5 },
+  schemaNote: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 0, padding: "10px 14px", fontSize: 13, color: C.sub, margin: "-12px 0 20px", lineHeight: 1.5 },
   submitBar: { position: "sticky", bottom: 0, background: C.bg, borderTop: `1px solid ${C.line}`, padding: "12px 0 calc(12px + env(safe-area-inset-bottom))", marginTop: 16, zIndex: 5 },
   progRow: { display: "flex", alignItems: "center", gap: 10, fontSize: 12.5, color: C.sub, marginBottom: 10 },
-  progTrack: { flex: 1, height: 6, background: C.chip, borderRadius: 6, overflow: "hidden", display: "block" },
-  progFill: { display: "block", height: "100%", background: C.accentDark, borderRadius: 6, transition: "width .25s cubic-bezier(.2,.7,.2,1)" },
+  progTrack: { flex: 1, height: 6, background: C.chip, borderRadius: 0, overflow: "hidden", display: "block" },
+  progFill: { display: "block", height: "100%", background: C.accentDark, borderRadius: 0, transition: "width .25s cubic-bezier(.2,.7,.2,1)" },
   ctaOff: { background: "#B9C4CE", cursor: "not-allowed" },
   mineTitle: { background: "none", border: "none", padding: 0, fontSize: 16, fontWeight: 600, color: C.ink, cursor: "pointer", textAlign: "left" },
   mineHint: { fontSize: 13, color: C.accentDark, margin: "0 0 10px" },
   app: { minHeight: "100vh", background: C.bg, color: C.ink, fontFamily: "'Pretendard', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif", position: "relative" },
   mockBanner: { position: "relative", zIndex: 30, background: C.paperAlt, borderBottom: `1px solid ${C.line}`, color: C.sub, fontSize: 12.5, lineHeight: 1.5, padding: "9px 18px", textAlign: "center" },
-  mockCode: { background: C.paper, border: `1px solid ${C.line}`, padding: "1px 6px", borderRadius: 5, fontFamily: "ui-monospace, monospace", fontSize: 12 },
-  header: { display: "flex", flexDirection: "column", gap: 12, padding: "14px 24px", borderBottom: `1px solid ${C.line}`, background: "rgba(253,252,250,.88)", position: "sticky", top: 0, zIndex: 20 },
+  mockCode: { background: C.paper, border: `1px solid ${C.line}`, padding: "1px 6px", borderRadius: 0, fontFamily: "ui-monospace, monospace", fontSize: 12 },
+  header: { display: "flex", flexDirection: "column", gap: 10, padding: "14px 24px 0", borderBottom: `1px solid ${C.ink}`, background: "rgba(243,243,239,.94)", position: "sticky", top: 0, zIndex: 20 },
   headerTop: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", minWidth: 0 },
   headerRight: { display: "flex", alignItems: "center", gap: 8, flexShrink: 0 },
   userChip: { fontSize: 13, color: C.ink, fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" },
   userName: { maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  adminTag: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, borderRadius: 6, fontSize: 10.5, fontWeight: 500, padding: "1px 7px", letterSpacing: ".02em" },
-  ghostBtn: { background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 8, padding: "8px 13px", fontSize: 13, color: C.ink, cursor: "pointer", whiteSpace: "nowrap" },
-  brand: { fontWeight: 600, fontSize: 19, letterSpacing: "-.02em", cursor: "pointer", display: "flex", gap: 7, alignItems: "baseline", whiteSpace: "nowrap", flexShrink: 0, color: C.ink, textDecoration: "none" },
+  adminTag: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, borderRadius: 0, fontSize: 10.5, fontWeight: 500, padding: "1px 7px", letterSpacing: ".02em" },
+  ghostBtn: { background: "transparent", border: `1px solid ${C.ink}`, borderRadius: 0, padding: "9px 13px", fontSize: 13, color: C.ink, cursor: "pointer", whiteSpace: "nowrap" },
+  brand: { fontWeight: 800, fontSize: 20, letterSpacing: "-.04em", cursor: "pointer", display: "flex", gap: 9, alignItems: "center", whiteSpace: "nowrap", flexShrink: 0, color: C.ink, textDecoration: "none" },
   brandMark: { color: C.ink, fontSize: 20, alignSelf: "center" },
   brandName: { whiteSpace: "nowrap" },
   brandSub: { fontWeight: 400, fontSize: 12, color: C.muted, whiteSpace: "nowrap" },
   nav: { display: "flex", alignItems: "center", gap: 4, overflowX: "auto", WebkitOverflowScrolling: "touch" },
-  tab: { background: "none", border: "none", padding: "8px 12px", fontSize: 14, color: C.sub, cursor: "pointer", borderRadius: 8, whiteSpace: "nowrap", flexShrink: 0 },
-  tabActive: { color: C.ink, fontWeight: 500, background: C.paperAlt },
-  badge: { background: C.ink, color: "#fff", borderRadius: 10, fontSize: 11, fontWeight: 500, padding: "1px 6px", marginLeft: 6 },
-  cta: { background: C.accentDark, color: "#fff", border: "1px solid transparent", padding: "9px 16px", borderRadius: 10, fontSize: 14, fontWeight: 500, cursor: "pointer", textDecoration: "none", display: "inline-block", textAlign: "center", whiteSpace: "nowrap", flexShrink: 0 },
+  tab: { background: "none", border: "none", borderBottom: "2px solid transparent", padding: "8px 2px", marginRight: 18, fontSize: 14, color: C.sub, cursor: "pointer", borderRadius: 0, whiteSpace: "nowrap", flexShrink: 0 },
+  tabActive: { color: C.ink, fontWeight: 700, borderBottomColor: C.ink },
+  badge: { background: C.ink, color: "#fff", borderRadius: 0, fontSize: 11, fontWeight: 500, padding: "1px 6px", marginLeft: 6 },
+  cta: { background: C.ink, color: "#F3F3EF", border: "1px solid transparent", padding: "10px 16px", borderRadius: 0, fontSize: 14, fontWeight: 600, cursor: "pointer", textDecoration: "none", display: "inline-block", textAlign: "center", whiteSpace: "nowrap", flexShrink: 0 },
   main: { maxWidth: 1200, margin: "0 auto", padding: "40px 32px 96px", position: "relative", zIndex: 2 },
 
-  hero: { padding: "56px 0 44px", position: "relative" },
-  h1: { fontWeight: 600, fontSize: "clamp(30px, 7vw, 48px)", lineHeight: 1.12, margin: 0, letterSpacing: "-.03em", position: "relative", color: C.ink },
-  em: { fontStyle: "normal", color: C.ink, backgroundImage: `linear-gradient(to top, ${C.accentTint} 40%, transparent 40%)`, borderRadius: 6, padding: "0 4px", boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone" },
-  heroP: { color: C.sub, fontSize: 16, maxWidth: 620, marginTop: 20, lineHeight: 1.6 },
+  hero: { padding: "28px 0 44px", position: "relative" },
+  h1: { fontWeight: 800, fontSize: "clamp(44px, 9.4vw, 112px)", lineHeight: .98, margin: "40px 0 0", letterSpacing: "-.055em", position: "relative", color: C.ink },
+  em: { fontStyle: "normal", color: C.accentDark },
+  mast: { display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", borderTop: `2px solid ${C.ink}`, borderBottom: `1px solid ${C.ink}`, padding: "9px 0", fontFamily: MONO, fontSize: 12, letterSpacing: ".02em", color: C.ink },
+  mastRight: { color: C.sub },
+  stamp: { position: "absolute", right: 8, top: 96, border: `2px solid ${C.ink}`, padding: "12px 16px", display: "flex", flexDirection: "column", alignItems: "center", gap: 2, fontSize: 12, color: C.ink, background: C.paper, fontFamily: MONO },
+  stampBig: { fontSize: 20, fontWeight: 800, letterSpacing: "-.02em", fontFamily: "'Pretendard', system-ui, sans-serif" },
+  heroP: { color: C.sub, fontSize: 17, maxWidth: 560, marginTop: 28, lineHeight: 1.6 },
   searchWrap: { position: "relative", maxWidth: 520, marginTop: 28 },
   searchIcon: { position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" },
-  search: { width: "100%", padding: "12px 44px 12px 40px", fontSize: 15, border: `1px solid ${C.line}`, borderRadius: 10, background: C.paper, display: "block" },
-  searchClear: { position: "absolute", right: 7, top: "50%", transform: "translateY(-50%)", width: 30, height: 30, display: "inline-flex", alignItems: "center", justifyContent: "center", background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 8, color: C.sub, cursor: "pointer", padding: 0 },
+  search: { width: "100%", padding: "13px 44px 13px 40px", fontSize: 15, border: `1.5px solid ${C.ink}`, borderRadius: 0, background: "#FFFFFF", display: "block" },
+  searchClear: { position: "absolute", right: 7, top: "50%", transform: "translateY(-50%)", width: 30, height: 30, display: "inline-flex", alignItems: "center", justifyContent: "center", background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 0, color: C.sub, cursor: "pointer", padding: 0 },
   cats: { display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" },
-  catChip: { background: C.paper, borderWidth: 1, borderStyle: "solid", borderColor: C.line, padding: "8px 14px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: C.sub, minHeight: 36 },
-  catChipActive: { background: C.accentDark, color: "#fff", borderColor: C.accentDark },
-
-  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(300px,100%),1fr))", gap: 24, marginTop: 20 },
-  card: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden", display: "flex", flexDirection: "column" },
+  catChip: { background: "transparent", borderWidth: 1, borderStyle: "solid", borderColor: C.ink, padding: "8px 14px", borderRadius: 0, fontSize: 13.5, cursor: "pointer", color: C.ink, minHeight: 36 },
+  catChipActive: { background: C.ink, color: "#F3F3EF", borderColor: C.ink },
+  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(300px,100%),1fr))", gap: 0, marginTop: 28, borderTop: `1px solid ${C.ink}`, borderLeft: `1px solid ${C.ink}` },
+  card: { background: C.paper, borderRight: `1px solid ${C.ink}`, borderBottom: `1px solid ${C.ink}`, borderRadius: 0, overflow: "hidden", display: "flex", flexDirection: "column" },
   cardLink: { color: "inherit", textDecoration: "none", display: "flex", flexDirection: "column", flex: 1 },
-  cardThumb: { height: 150, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", borderBottom: `1px solid ${C.line}` },
-  thumbCat: { position: "absolute", top: 12, left: 12, background: "rgba(255,255,255,.92)", border: `1px solid ${C.line}`, padding: "2px 9px", borderRadius: 6, fontSize: 11, fontWeight: 500, color: C.sub, backdropFilter: "blur(4px)" },
-  commBadge: { position: "absolute", bottom: 12, right: 12, background: C.ink, color: "#fff", padding: "2px 9px", borderRadius: 6, fontSize: 11, fontWeight: 500 },
-  freeBadge: { position: "absolute", top: 12, right: 12, background: C.ink, color: "#fff", padding: "2px 9px", borderRadius: 6, fontSize: 11, fontWeight: 500 },
-  coverTitle: { position: "absolute", left: 18, right: 18, bottom: 16, fontSize: 23, fontWeight: 600, letterSpacing: "-.025em", lineHeight: 1.18, textWrap: "balance", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" },
+  cardThumb: { height: 176, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", borderBottom: `1px solid ${C.ink}` },
+  thumbCat: { position: "absolute", top: 12, left: 12, background: "rgba(255,255,255,.92)", border: `1px solid ${C.line}`, padding: "2px 9px", borderRadius: 0, fontSize: 11, fontWeight: 500, color: C.sub, backdropFilter: "blur(4px)" },
+  commBadge: { position: "absolute", bottom: 12, right: 12, background: C.ink, color: "#fff", padding: "2px 9px", borderRadius: 0, fontSize: 11, fontWeight: 500 },
+  freeBadge: { position: "absolute", top: 12, right: 12, background: C.ink, color: "#fff", padding: "2px 9px", borderRadius: 0, fontSize: 11, fontWeight: 500 },
+  coverTitle: { position: "absolute", left: 18, right: 18, bottom: 16, fontSize: 28, fontWeight: 800, letterSpacing: "-.04em", lineHeight: 1.08, textWrap: "balance", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" },
+  cardNo: { position: "absolute", top: 12, left: 14, fontFamily: MONO, fontSize: 12, letterSpacing: ".04em", zIndex: 2 },
+  cardNoOnImg: { background: C.ink, color: "#F3F3EF", padding: "2px 6px" },
   cardBody: { padding: "16px 18px", flex: 1 },
-  builderRow: { fontSize: 12.5, color: C.sub, fontWeight: 500, marginBottom: 6 },
-  cardTitle: { fontWeight: 500, fontSize: 18, letterSpacing: "-.01em", margin: "0 0 8px", color: C.ink },
+  builderRow: { fontSize: 12, color: C.sub, fontFamily: MONO, marginBottom: 8 },
+  cardTitle: { fontWeight: 700, fontSize: 19, letterSpacing: "-.025em", margin: "0 0 8px", color: C.ink },
   cardDesc: { fontSize: 13.5, color: C.sub, lineHeight: 1.55, margin: "0 0 12px", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" },
   tagRow: { display: "flex", gap: 6, flexWrap: "wrap" },
-  tag: { background: C.paperAlt, border: `1px solid ${C.line}`, padding: "2px 8px", borderRadius: 6, fontSize: 11.5, color: C.sub },
+  tag: { background: C.paperAlt, border: `1px solid ${C.line}`, padding: "2px 8px", borderRadius: 0, fontSize: 11.5, color: C.sub },
   cardFoot: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 18px", borderTop: `1px solid ${C.line}` },
   footLeft: { display: "flex", alignItems: "center", gap: 12 },
   reactBtn: { background: "none", border: "none", cursor: "pointer", fontSize: 14, color: C.sub, fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 5, padding: "10px 6px", margin: "-10px -6px" },
@@ -2534,34 +2499,34 @@ const S = {
   detailGrid: { display: "grid", gridTemplateColumns: "1fr 340px", gridTemplateRows: "auto 1fr", columnGap: 48, rowGap: 0, alignItems: "start" },
   detailStack: { display: "flex", flexDirection: "column", gap: 24 },
   // 폰 하단 고정 바 — 엄지 닿는 곳에 주요 행동 하나
-  bottomBar: { position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 25, display: "flex", gap: 8, padding: "10px 16px calc(10px + env(safe-area-inset-bottom))", background: "rgba(253,252,250,.94)", borderTop: `1px solid ${C.line}`, backdropFilter: "blur(10px)" },
-  bottomCta: { flex: 1, background: C.accentDark, color: "#fff", border: "1px solid transparent", minHeight: 48, borderRadius: 12, fontSize: 15, fontWeight: 600, cursor: "pointer", textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 },
-  bottomGh: { width: 48, minHeight: 48, flexShrink: 0, background: C.paper, color: C.ink, border: `1px solid ${C.lineStrong}`, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none" },
-  detailHero: { height: 260, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 20, position: "relative", overflow: "hidden", border: `1px solid ${C.line}` },
-  detailTitle: { fontWeight: 600, fontSize: "clamp(26px, 6vw, 34px)", margin: "8px 0", letterSpacing: "-.025em", color: C.ink },
+  bottomBar: { position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 25, display: "flex", gap: 8, padding: "10px 16px calc(10px + env(safe-area-inset-bottom))", background: "rgba(243,243,239,.94)", borderTop: `1px solid ${C.line}`, backdropFilter: "blur(10px)" },
+  bottomCta: { flex: 1, background: C.ink, color: "#F3F3EF", border: "1px solid transparent", minHeight: 48, borderRadius: 0, fontSize: 15, fontWeight: 600, cursor: "pointer", textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 },
+  bottomGh: { width: 48, minHeight: 48, flexShrink: 0, background: C.paper, color: C.ink, border: `1px solid ${C.lineStrong}`, borderRadius: 0, display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none" },
+  detailHero: { height: 260, borderRadius: 0, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 20, position: "relative", overflow: "hidden", border: `1px solid ${C.line}` },
+  detailTitle: { fontWeight: 800, fontSize: "clamp(30px, 6vw, 46px)", margin: "8px 0", letterSpacing: "-.045em", lineHeight: 1.08, color: C.ink },
   detailDesc: { color: C.sub, fontSize: 16, lineHeight: 1.7, whiteSpace: "pre-line", maxWidth: "68ch" },
   reactBar: { display: "flex", flexWrap: "wrap", gap: 10, rowGap: 8, alignItems: "center", marginTop: 24, paddingTop: 20, borderTop: `1px solid ${C.line}` },
-  reactBtnLg: { background: C.paper, border: `1px solid ${C.line}`, cursor: "pointer", fontSize: 14, color: C.ink, fontWeight: 500, padding: "9px 16px", borderRadius: 8, display: "inline-flex", alignItems: "center", gap: 6 },
+  reactBtnLg: { background: C.paper, border: `1px solid ${C.line}`, cursor: "pointer", fontSize: 14, color: C.ink, fontWeight: 500, padding: "9px 16px", borderRadius: 0, display: "inline-flex", alignItems: "center", gap: 6 },
   secTitle: { fontSize: 12, fontWeight: 500, color: C.muted, letterSpacing: ".01em", marginTop: 32, marginBottom: 12 },
-  comment: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 10, padding: "11px 15px", fontSize: 14, color: C.sub, marginBottom: 8, lineHeight: 1.5 },
+  comment: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: "11px 15px", fontSize: 14, color: C.sub, marginBottom: 8, lineHeight: 1.5 },
   cmtInputRow: { display: "flex", gap: 8, alignItems: "center", marginBottom: 14 },
 
-  buyBox: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 14, padding: 24, height: "fit-content", position: "sticky", top: 124, boxShadow: SH.float },
-  demoBtn: { background: C.accentDark, color: "#fff", border: "1px solid transparent", padding: "13px", borderRadius: 10, fontSize: 14, fontWeight: 500, cursor: "pointer", textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 },
-  ghBtn: { background: C.paper, color: C.ink, border: `1px solid ${C.lineStrong}`, padding: "12px", borderRadius: 10, fontSize: 14, fontWeight: 500, cursor: "pointer", textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 10 },
-  osPill: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, fontSize: 11, padding: "1px 7px", borderRadius: 5 },
-  noGh: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, fontSize: 12.5, padding: "11px 14px", borderRadius: 8, textAlign: "center", marginTop: 10, lineHeight: 1.5 },
+  buyBox: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: 24, height: "fit-content", position: "sticky", top: 124, boxShadow: SH.float },
+  demoBtn: { background: C.ink, color: "#F3F3EF", border: "1px solid transparent", padding: "13px", borderRadius: 0, fontSize: 14, fontWeight: 500, cursor: "pointer", textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 },
+  ghBtn: { background: C.paper, color: C.ink, border: `1px solid ${C.lineStrong}`, padding: "12px", borderRadius: 0, fontSize: 14, fontWeight: 500, cursor: "pointer", textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 10 },
+  osPill: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, fontSize: 11, padding: "1px 7px", borderRadius: 0 },
+  noGh: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, fontSize: 12.5, padding: "11px 14px", borderRadius: 0, textAlign: "center", marginTop: 10, lineHeight: 1.5 },
   clickRow: { display: "flex", justifyContent: "space-between", gap: 8, marginTop: 16, paddingTop: 16, borderTop: `1px solid ${C.line}` },
   clickStat: { fontSize: 12.5, color: C.muted, display: "inline-flex", alignItems: "center", gap: 5 },
-  viewBadge: { position: "absolute", top: 12, right: 12, background: C.paper, border: `1px solid ${C.line}`, color: C.sub, padding: "2px 9px", borderRadius: 6, fontSize: 11, fontWeight: 500 },
+  viewBadge: { position: "absolute", top: 12, right: 12, background: C.paper, border: `1px solid ${C.line}`, color: C.sub, padding: "2px 9px", borderRadius: 0, fontSize: 11, fontWeight: 500 },
   mineStats: { display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13, color: C.sub },
   mineStat: { whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 5 },
-  freePill: { background: "transparent", border: "1px solid rgba(255,255,255,.4)", color: "#fff", fontSize: 11, padding: "0 7px", borderRadius: 5 },
+  freePill: { background: "transparent", border: "1px solid rgba(255,255,255,.4)", color: "#fff", fontSize: 11, padding: "0 7px", borderRadius: 0 },
   gateBox: { marginTop: 20, paddingTop: 20, borderTop: `1px solid ${C.line}` },
   gateLabel: { fontSize: 12, fontWeight: 500, color: C.muted, letterSpacing: ".01em", marginBottom: 12 },
   gatePrice: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", fontSize: 14, borderBottom: `1px solid ${C.line}` },
-  ownedBox: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.ink, padding: 14, borderRadius: 8, fontSize: 14, fontWeight: 500, textAlign: "center" },
-  noComm: { background: C.paperAlt, border: `1px solid ${C.line}`, padding: 14, borderRadius: 8, fontSize: 13.5, color: C.sub, lineHeight: 1.5 },
+  ownedBox: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.ink, padding: 14, borderRadius: 0, fontSize: 14, fontWeight: 500, textAlign: "center" },
+  noComm: { background: C.paperAlt, border: `1px solid ${C.line}`, padding: 14, borderRadius: 0, fontSize: 13.5, color: C.sub, lineHeight: 1.5 },
   note: { fontSize: 12, color: C.muted, marginTop: 10, lineHeight: 1.5 },
 
   formWrap: { maxWidth: 640, margin: "0 auto" },
@@ -2574,118 +2539,118 @@ const S = {
     WebkitMaskImage: "radial-gradient(ellipse 70% 60% at 50% 18%, black 25%, transparent 72%)",
     maskImage: "radial-gradient(ellipse 70% 60% at 50% 18%, black 25%, transparent 72%)",
   },
-  authWrap: { maxWidth: 440, margin: "0 auto", position: "relative", background: C.paper, border: `1px solid ${C.line}`, borderRadius: 18, padding: "28px 28px 24px", boxShadow: SH.float },
-  authTabs: { display: "flex", gap: 4, background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 10, padding: 4, marginBottom: 24 },
-  authTab: { flex: 1, padding: "9px 0", border: "1px solid transparent", background: "none", borderRadius: 7, fontSize: 14, fontWeight: 500, color: C.sub, cursor: "pointer", transition: "background .15s ease, color .15s ease, border-color .15s ease" },
+  authWrap: { maxWidth: 440, margin: "0 auto", position: "relative", background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: "28px 28px 24px", boxShadow: SH.float },
+  authTabs: { display: "flex", gap: 4, background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 0, padding: 4, marginBottom: 24 },
+  authTab: { flex: 1, padding: "9px 0", border: "1px solid transparent", background: "none", borderRadius: 0, fontSize: 14, fontWeight: 500, color: C.sub, cursor: "pointer", transition: "background .15s ease, color .15s ease, border-color .15s ease" },
   authTabOn: { background: C.paper, color: C.ink, border: `1px solid ${C.line}` },
   formH1: { fontWeight: 600, fontSize: "clamp(26px, 6vw, 34px)", letterSpacing: "-.025em", margin: "8px 0", color: C.ink },
   formSub: { color: C.sub, fontSize: 15, marginBottom: 28, lineHeight: 1.6 },
   field: { display: "block", marginBottom: 18 },
   fieldLabel: { display: "block", fontSize: 13, fontWeight: 500, marginBottom: 7, color: C.ink },
-  in: { width: "100%", padding: "11px 14px", border: `1px solid ${C.line}`, borderRadius: 10, fontSize: 15, background: C.paper, color: C.ink },
+  in: { width: "100%", padding: "11px 14px", border: `1px solid ${C.line}`, borderRadius: 0, fontSize: 15, background: C.paper, color: C.ink },
   pwWrap: { position: "relative" },
   pwToggle: { position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: C.accentDark, fontSize: 13, fontWeight: 500, cursor: "pointer", padding: "12px 8px" },
   pwMeterRow: { display: "flex", alignItems: "center", gap: 5, marginTop: 9 },
-  pwMeterSeg: { height: 4, flex: 1, borderRadius: 2, transition: "background .2s" },
+  pwMeterSeg: { height: 4, flex: 1, borderRadius: 0, transition: "background .2s" },
   pwMeterLabel: { fontSize: 12, fontWeight: 500, marginLeft: 4, minWidth: 28, color: C.sub },
   row2: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 },
   errText: { color: C.danger, fontSize: 12, marginTop: 4, display: "block" },
-  consentWrap: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 10, padding: "4px 14px", margin: "4px 0 14px" },
+  consentWrap: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: "4px 14px", margin: "4px 0 14px" },
   consentRow: { display: "flex", gap: 10, alignItems: "flex-start", padding: "12px 0", cursor: "pointer" },
   consentDiv: { borderTop: `1px solid ${C.line}` },
   ageCheck: { width: 18, height: 18, marginTop: 1, flexShrink: 0, accentColor: C.ink, cursor: "pointer" },
   ageText: { fontSize: 13.5, color: C.ink, lineHeight: 1.5 },
   ageSub: { display: "block", fontSize: 12, color: C.sub, marginTop: 3 },
-  footerLinks: { display: "flex", alignItems: "center", justifyContent: "center", gap: 4, flexWrap: "wrap", marginTop: 8 },
+  footerLinks: { display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 4, flexWrap: "wrap", marginTop: 8 },
   footerLink: { background: "none", border: "none", color: C.sub, fontSize: 12.5, cursor: "pointer", textDecoration: "underline", padding: "8px 4px" },
-  authError: { background: C.paperAlt, border: `1px solid ${C.lineStrong}`, color: C.ink, borderRadius: 8, padding: "11px 14px", fontSize: 13, marginBottom: 12, lineHeight: 1.5 },
-  authInfo: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.ink, borderRadius: 8, padding: "11px 14px", fontSize: 13, marginBottom: 12, lineHeight: 1.5 },
+  authError: { background: C.paperAlt, border: `1px solid ${C.lineStrong}`, color: C.ink, borderRadius: 0, padding: "11px 14px", fontSize: 13, marginBottom: 12, lineHeight: 1.5 },
+  authInfo: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.ink, borderRadius: 0, padding: "11px 14px", fontSize: 13, marginBottom: 12, lineHeight: 1.5 },
   authSwitch: { marginTop: 16, fontSize: 13.5, color: C.sub, textAlign: "center", lineHeight: 1.6 },
   linkBtn: { background: "none", border: "none", color: C.accentDark, fontWeight: 500, cursor: "pointer", fontSize: 13.5, padding: 0 },
-  code: { background: C.paperAlt, border: `1px solid ${C.line}`, padding: "1px 6px", borderRadius: 5, fontSize: 12.5, fontFamily: "ui-monospace, monospace" },
+  code: { background: C.paperAlt, border: `1px solid ${C.line}`, padding: "1px 6px", borderRadius: 0, fontSize: 12.5, fontFamily: "ui-monospace, monospace" },
   snsRow: { display: "flex", gap: 8, alignItems: "center", marginBottom: 8 },
-  snsDel: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 8, width: 42, height: 42, fontSize: 14, color: C.sub, cursor: "pointer", flexShrink: 0 },
-  snsAdd: { background: C.paper, border: `1px dashed ${C.lineStrong}`, borderRadius: 8, padding: "9px 14px", fontSize: 13, color: C.sub, fontWeight: 500, cursor: "pointer", marginTop: 2 },
-  commToggleBox: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 10, padding: 18, marginBottom: 18 },
+  snsDel: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, width: 42, height: 42, fontSize: 14, color: C.sub, cursor: "pointer", flexShrink: 0 },
+  snsAdd: { background: C.paper, border: `1px dashed ${C.lineStrong}`, borderRadius: 0, padding: "9px 14px", fontSize: 13, color: C.sub, fontWeight: 500, cursor: "pointer", marginTop: 2 },
+  commToggleBox: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: 18, marginBottom: 18 },
   commToggle: { display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14, lineHeight: 1.5, cursor: "pointer" },
 
-  msgCard: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 12, padding: 18, marginBottom: 14 },
+  msgCard: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: 18, marginBottom: 14 },
   msgHead: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
   msgText: { color: C.sub, fontSize: 14, lineHeight: 1.6, margin: "0 0 12px" },
-  statusChip: { background: C.ink, color: "#fff", padding: "2px 9px", borderRadius: 6, fontSize: 12, fontWeight: 500 },
-  statusChipPend: { background: C.paper, border: `1px solid ${C.line}`, color: C.sub, padding: "2px 9px", borderRadius: 6, fontSize: 12, fontWeight: 500 },
-  commChip: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, padding: "2px 9px", borderRadius: 6, fontSize: 12, fontWeight: 500 },
-  unlockChip: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, padding: "2px 9px", borderRadius: 6, fontSize: 12, fontWeight: 500 },
+  statusChip: { background: C.ink, color: "#fff", padding: "2px 9px", borderRadius: 0, fontSize: 12, fontWeight: 500 },
+  statusChipPend: { background: C.paper, border: `1px solid ${C.line}`, color: C.sub, padding: "2px 9px", borderRadius: 0, fontSize: 12, fontWeight: 500 },
+  commChip: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, padding: "2px 9px", borderRadius: 0, fontSize: 12, fontWeight: 500 },
+  unlockChip: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, padding: "2px 9px", borderRadius: 0, fontSize: 12, fontWeight: 500 },
   lineItem: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 0", borderBottom: `1px solid ${C.line}` },
 
-  toast: { position: "fixed", bottom: "calc(28px + env(safe-area-inset-bottom))", left: "50%", transform: "translateX(-50%)", background: C.ink, color: "#fff", padding: "13px 22px", borderRadius: 8, fontSize: 14, boxShadow: SH.modal, zIndex: 50, maxWidth: "90%" },
+  toast: { position: "fixed", bottom: "calc(28px + env(safe-area-inset-bottom))", left: "50%", transform: "translateX(-50%)", background: C.ink, color: "#fff", padding: "13px 22px", borderRadius: 0, fontSize: 14, boxShadow: SH.modal, zIndex: 50, maxWidth: "90%" },
   toastError: { background: "#7A2E22", border: "1px solid #C96F5A" },
-  footer: { textAlign: "center", padding: "40px 24px", fontSize: 12.5, color: C.muted, borderTop: `1px solid ${C.line}`, position: "relative", zIndex: 2 },
+  footer: { textAlign: "left", padding: "48px 32px 40px", fontSize: 12.5, color: C.sub, borderTop: `2px solid ${C.ink}`, position: "relative", zIndex: 2, maxWidth: 1200, margin: "0 auto" },
+  footerMark: { fontSize: "clamp(48px, 12vw, 152px)", fontWeight: 800, letterSpacing: "-.06em", lineHeight: .9, color: C.ink, margin: "0 0 28px" },
   footerSep: { margin: "0 8px", color: C.line },
   footerAdmin: { background: "none", border: "none", color: C.muted, fontSize: 12.5, cursor: "pointer", textDecoration: "underline", padding: "8px 4px" },
 
   // ── 알림 ──
-  bellBtn: { position: "relative", background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 8, padding: "11px 12px", fontSize: 14, cursor: "pointer", flexShrink: 0, display: "inline-flex", alignItems: "center", color: C.ink },
-  bellBadge: { position: "absolute", top: -6, right: -6, background: C.accentDark, color: "#fff", borderRadius: 20, fontSize: 10, fontWeight: 600, padding: "1px 5px", minWidth: 16, textAlign: "center" },
-  notiRow: { display: "flex", gap: 12, alignItems: "flex-start", background: C.paper, border: `1px solid ${C.line}`, borderRadius: 12, padding: "13px 16px", marginBottom: 8, cursor: "pointer" },
+  bellBtn: { position: "relative", background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 0, padding: "11px 12px", fontSize: 14, cursor: "pointer", flexShrink: 0, display: "inline-flex", alignItems: "center", color: C.ink },
+  bellBadge: { position: "absolute", top: -6, right: -6, background: C.ink, color: "#F3F3EF", borderRadius: 0, fontSize: 10, fontWeight: 600, padding: "1px 5px", minWidth: 16, textAlign: "center" },
+  notiRow: { display: "flex", gap: 12, alignItems: "flex-start", background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: "13px 16px", marginBottom: 8, cursor: "pointer" },
   notiUnread: { borderColor: C.accent, background: "#F6F8FA" },
   notiIcon: { fontSize: 16, marginTop: 2, flexShrink: 0, color: C.accentDark },
   notiText: { fontSize: 14, color: C.ink, lineHeight: 1.5 },
   notiComment: { fontSize: 13, color: C.sub, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   notiTime: { fontSize: 11.5, color: C.muted, marginTop: 4 },
-  unreadDot: { display: "inline-block", width: 6, height: 6, borderRadius: 3, background: C.accentDark, marginRight: 6, verticalAlign: "middle" },
+  unreadDot: { display: "inline-block", width: 6, height: 6, borderRadius: 0, background: C.accentDark, marginRight: 6, verticalAlign: "middle" },
   // ── 이번 주의 무대 ──
   featWrap: { marginBottom: 8 },
-  featLabel: { fontSize: 12, fontWeight: 600, color: C.accentDark, letterSpacing: ".01em", marginBottom: 10 },
-  // 무대 컨셉 다크 카드 — 팔레트의 ink를 배경으로 뒤집고, 그 위에 Spotlight가 켜진다
-  featCard: { display: "flex", gap: 0, background: C.ink, border: "1px solid #33302C", borderRadius: 16, overflow: "hidden", cursor: "pointer", flexWrap: "wrap", position: "relative" },
+  featLabel: { display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, fontFamily: MONO, color: C.ink, letterSpacing: ".02em", marginBottom: 10 },
+  featCard: { display: "flex", gap: 0, background: C.ink, border: `1px solid ${C.ink}`, borderRadius: 0, overflow: "hidden", cursor: "pointer", flexWrap: "wrap", position: "relative" },
   featThumb: { flex: "1 1 300px", minHeight: 200, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   featBody: { flex: "1 1 320px", padding: "24px 28px", display: "flex", flexDirection: "column", gap: 6 },
   featBodyFull: { flex: "1 1 100%", padding: "clamp(28px, 6vw, 48px) clamp(22px, 5vw, 44px)", minHeight: 220, gap: 10 },
-  featTitleFull: { fontSize: "clamp(26px, 6vw, 38px)", letterSpacing: "-.03em", lineHeight: 1.15, maxWidth: "22ch", textWrap: "balance" },
+  featTitleFull: { fontSize: "clamp(32px, 7vw, 60px)", fontWeight: 800, letterSpacing: "-.045em", lineHeight: 1.02, maxWidth: "18ch", textWrap: "balance" },
   featTitle: { fontWeight: 600, fontSize: "clamp(20px, 5vw, 24px)", letterSpacing: "-.02em", margin: 0, color: C.ink },
   featDesc: { fontSize: 14, color: C.sub, lineHeight: 1.6, margin: 0, maxWidth: "68ch", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" },
   featNote: { fontSize: 13.5, color: C.accentDark, margin: "6px 0 0", lineHeight: 1.55 },
   featNoteBy: { color: C.muted, fontSize: 12 },
   featMeta: { fontSize: 12.5, color: C.muted, marginTop: "auto", paddingTop: 8, display: "inline-flex", alignItems: "center", gap: 12 },
   // 다크 무대 위 텍스트 오버라이드
-  featBuilderStage: { color: "#A8A29E" },
-  featTitleStage: { color: "#FAFAF9" },
-  featDescStage: { color: "#D6D3D1" },
+  featBuilderStage: { color: "#9AA3B2", fontFamily: MONO, fontSize: 12 },
+  featTitleStage: { color: "#FFFFFF" },
+  featDescStage: { color: "#C9CFD9" },
   featNoteStage: { color: "#BFCBD6" },
   featNoteByStage: { color: "#8A857F" },
-  featMetaStage: { color: "#A8A29E" },
+  featMetaStage: { color: "#9AA3B2" },
   // ── 썸네일 ──
   thumbImg: { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" },
   thumbPreviewWrap: { display: "flex", alignItems: "flex-end", gap: 10, marginTop: 10 },
-  thumbPreview: { width: 180, height: 95, objectFit: "cover", borderRadius: 8, border: `1px solid ${C.line}` },
+  thumbPreview: { width: 180, height: 95, objectFit: "cover", borderRadius: 0, border: `1px solid ${C.line}` },
   // ── GitHub 배지 ──
-  badgeBox: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 10, padding: 14, display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" },
+  badgeBox: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: 0, padding: 14, display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" },
   badgeHint: { fontSize: 12, color: C.sub, margin: 0, lineHeight: 1.5 },
-  badgeCopy: { background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 500, color: C.ink, cursor: "pointer" },
+  badgeCopy: { background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 0, padding: "7px 12px", fontSize: 12.5, fontWeight: 500, color: C.ink, cursor: "pointer" },
 
   adminLoginWrap: { maxWidth: 420, margin: "40px auto 0", textAlign: "center" },
   adminLockBig: { fontSize: 44, marginBottom: 8 },
   adminHead: { display: "flex", justifyContent: "space-between", alignItems: "center" },
   catAdminRow: { display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 },
-  catAdminChip: { display: "inline-flex", alignItems: "center", gap: 6, background: C.paper, border: `1px solid ${C.line}`, borderRadius: 8, padding: "6px 8px 6px 12px", fontSize: 13, fontWeight: 500, color: C.ink },
+  catAdminChip: { display: "inline-flex", alignItems: "center", gap: 6, background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: "6px 8px 6px 12px", fontSize: 13, fontWeight: 500, color: C.ink },
   catDel: { background: C.paperAlt, border: `1px solid ${C.line}`, borderRadius: "50%", width: 26, height: 26, fontSize: 11, color: C.sub, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
   catAddRow: { display: "flex", gap: 8, alignItems: "center", marginBottom: 4 },
   statGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginBottom: 8 },
-  statCard: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 12, padding: "16px 18px" },
+  statCard: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: "16px 18px" },
   statCardWide: { gridColumn: "1 / -1", background: C.paperAlt, borderColor: C.lineStrong },
   statTop: { display: "flex", alignItems: "center", gap: 7, marginBottom: 10 },
   statIcon: { fontSize: 15, color: C.muted, display: "inline-flex", alignItems: "center" },
   statLabel: { fontSize: 12.5, color: C.sub, fontWeight: 500 },
   statValue: { fontWeight: 600, fontSize: 28, letterSpacing: "-.02em", color: C.ink, lineHeight: 1.1, fontVariantNumeric: "tabular-nums" },
   statHint: { fontSize: 11.5, color: C.muted, marginTop: 4 },
-  meTag: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, borderRadius: 6, fontSize: 10.5, fontWeight: 500, padding: "1px 7px", marginLeft: 6 },
+  meTag: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.sub, borderRadius: 0, fontSize: 10.5, fontWeight: 500, padding: "1px 7px", marginLeft: 6 },
   selfNote: { fontSize: 12, color: C.muted, flexShrink: 0, padding: "8px 4px" },
-  adminRow: { display: "flex", alignItems: "center", gap: 12, background: C.paper, border: `1px solid ${C.line}`, borderRadius: 10, padding: "12px 14px", marginBottom: 8 },
+  adminRow: { display: "flex", alignItems: "center", gap: 12, background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: "12px 14px", marginBottom: 8 },
   adminRowTitle: { fontSize: 14, fontWeight: 500, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   adminRowMeta: { fontSize: 12, color: C.muted, marginTop: 3, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" },
-  delBtn: { background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 8, padding: "8px 14px", fontSize: 13, color: C.ink, fontWeight: 500, cursor: "pointer", flexShrink: 0 },
+  delBtn: { background: C.paper, border: `1px solid ${C.lineStrong}`, borderRadius: 0, padding: "8px 14px", fontSize: 13, color: C.ink, fontWeight: 500, cursor: "pointer", flexShrink: 0 },
   confirmRow: { display: "flex", gap: 6, flexShrink: 0 },
-  delConfirm: { background: C.ink, color: "#fff", border: "none", borderRadius: 8, padding: "8px 12px", fontSize: 13, fontWeight: 500, cursor: "pointer" },
-  delCancel: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: C.sub, cursor: "pointer" },
+  delConfirm: { background: C.ink, color: "#fff", border: "none", borderRadius: 0, padding: "8px 12px", fontSize: 13, fontWeight: 500, cursor: "pointer" },
+  delCancel: { background: C.paper, border: `1px solid ${C.line}`, borderRadius: 0, padding: "8px 12px", fontSize: 13, color: C.sub, cursor: "pointer" },
 };
