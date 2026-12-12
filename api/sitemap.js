@@ -2,6 +2,8 @@
 //  /sitemap.xml (Vercel Serverless Function)
 //  검색엔진이 작품 상세(/p/:id)와 AI 도구 모음(/tool/:slug)을 찾을 수 있게 목록을 만든다.
 //  vercel.json 의 rewrite 가 /sitemap.xml → /api/sitemap 으로 연결한다.
+//  vercel.json 의 cron 이 매일 한 번 ?keepalive=1 로 호출한다. 무료 Supabase 가
+//  한동안 요청이 없으면 프로젝트를 일시 중지하기 때문에, 매일 DB를 한 번 읽어 깨워 둔다.
 // ============================================================
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || "https://baxgxvdfifhdyorntgkh.supabase.co";
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || "sb_publishable_vWeRgyY4R2QECHXc4keZ7w__5LNb-ZE";
@@ -27,6 +29,6 @@ export default async function handler(req, res) {
     "</urlset>",
   ].join("\n");
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
-  res.setHeader("Cache-Control", "public, max-age=300, s-maxage=3600");
+  res.setHeader("Cache-Control", req.query && req.query.keepalive ? "no-store" : "public, max-age=300, s-maxage=3600");
   res.status(200).send(xml);
 }

@@ -1,4 +1,7 @@
 {
+  "crons": [
+    { "path": "/api/sitemap?keepalive=1", "schedule": "0 18 * * *" }
+  ],
   "rewrites": [
     { "source": "/p/:id", "destination": "/api/og?id=:id" },
     { "source": "/tool/:slug", "destination": "/api/og?tool=:slug" },
