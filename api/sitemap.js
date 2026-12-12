@@ -19,12 +19,20 @@ export default async function handler(req, res) {
     const j = await r.json();
     if (Array.isArray(j)) rows = j;
   } catch { /* 조회 실패 시 기본 주소만 */ }
+  let posts = [];
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/posts?select=id,updated_at&order=id.desc&limit=5000`,
+      { headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` } });
+    const j = await r.json();
+    if (Array.isArray(j)) posts = j; // 쿼리11 전에는 오류 객체가 와서 건너뜀
+  } catch { /* 이야기 표가 아직 없으면 생략 */ }
   const url = (loc, lastmod) => `  <url><loc>${loc}</loc>${lastmod ? `<lastmod>${String(lastmod).slice(0, 10)}</lastmod>` : ""}</url>`;
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     url(`${origin}/`),
     ...rows.map((p) => url(`${origin}/p/${p.id}`, p.created_at)),
+    ...posts.map((x) => url(`${origin}/?post=${x.id}`, x.updated_at)),
     ...TOOLS.map((t) => url(`${origin}/tool/${slugOf(t)}`)),
     "</urlset>",
   ].join("\n");

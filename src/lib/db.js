@@ -59,6 +59,16 @@ const mem = {
     { id: 1, slug: "2026-12", label: "12월 챌린지", title: "연말 정리 도우미 만들기", theme: "한 해를 정리하거나 새해를 준비하는 작은 도구라면 무엇이든. 가계부 결산, 사진 정리, 회고 질문 생성기 같은 것도 좋아요.", starts_at: "2026-12-01T00:00:00+09:00", ends_at: "2026-12-31T23:59:59+09:00" },
     { id: 0, slug: "2026-11", label: "11월 챌린지", title: "출근길 10분 도구", theme: "출근길에 쓰는 작은 도구", starts_at: "2026-11-01T00:00:00+09:00", ends_at: "2026-11-30T23:59:59+09:00" },
   ],
+  posts: [
+    { id: 2, user_id: "mock-u2", username: "indiebuilder", kind: "tip", project_id: 1, source: "web",
+      title: "Cursor로 대시보드 만들 때 프롬프트를 이렇게 나눴어요",
+      body: "처음에는 한 번에 '이탈 고객 대시보드 만들어줘'라고 했더니 화면만 그럴듯하고 계산이 엉망이었습니다.\n\n1. 데이터 구조부터 설명하고\n2. 점수 계산 함수만 따로 만들게 하고\n3. 마지막에 화면을 붙였더니 훨씬 안정적이었어요.\n\n참고한 글: https://example.com/prompt-tips.",
+      created_at: "2026-12-10T12:00:00Z", updated_at: "2026-12-10T12:00:00Z" },
+    { id: 1, user_id: "mock-u3", username: "moim_dev", kind: "question", project_id: null, source: "web",
+      title: "Lovable에서 만든 앱 로그인 붙이기, 다들 어떻게 하세요?",
+      body: "Supabase 로그인을 붙이려는데 미리보기에서는 되고 배포하면 안 됩니다. 비슷한 경험 있으신 분 계실까요?",
+      created_at: "2026-12-08T09:30:00Z", updated_at: "2026-12-08T09:30:00Z" },
+  ],
   seq: 1000,
 };
 const nextId = () => ++mem.seq;
@@ -311,6 +321,43 @@ export async function fetchChallenges() {
   const { data, error } = await supabase.from("challenges").select("*").order("starts_at", { ascending: false });
   if (error) return [];
   return data || [];
+}
+
+// ── 이야기(글) — 쿼리11 실행 전에는 null을 돌려 화면에서 메뉴를 숨긴다 ──
+export async function fetchPosts() {
+  if (isMock) return mem.posts.map((x) => ({ ...x })).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const { data, error } = await supabase.from("posts").select("*").order("created_at", { ascending: false }).limit(300);
+  if (error) return null;
+  return data || [];
+}
+
+export async function insertPost(post, userId, username) {
+  if (isMock) {
+    const now = new Date().toISOString();
+    const row = { ...post, id: nextId(), user_id: userId, username, source: "web", created_at: now, updated_at: now };
+    mem.posts.unshift(row);
+    return { ...row };
+  }
+  const { data, error } = await supabase.from("posts").insert({ ...post, user_id: userId }).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updatePost(id, patch) {
+  if (isMock) {
+    const x = mem.posts.find((r) => r.id === id);
+    if (x) Object.assign(x, patch, { updated_at: new Date().toISOString() });
+    return { ...x };
+  }
+  const { data, error } = await supabase.from("posts").update(patch).eq("id", id).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deletePost(id) {
+  if (isMock) { mem.posts = mem.posts.filter((r) => r.id !== id); return; }
+  const { error } = await supabase.from("posts").delete().eq("id", id);
+  if (error) throw error;
 }
 
 export async function createChallenge(c) {

@@ -106,6 +106,9 @@ export default function App() {
   const [stages, setStages] = useState([]);   // 주간 무대 기록 (쿼리08)
   const [challenges, setChallenges] = useState([]); // 월간 챌린지 (쿼리08)
   const [editing, setEditing] = useState(null); // 정보 보완하기 중인 작품
+  const [posts, setPosts] = useState(null);       // 이야기(글). null = 쿼리11 전이라 메뉴 숨김
+  const [postId, setPostId] = useState(null);     // 열어 본 글 id (/?post=12)
+  const [draftPost, setDraftPost] = useState(null); // 쓰거나 고치는 중인 글 ({} | {project_id} | 기존 글)
   const [toast, setToast] = useState("");
   const [liked, setLiked] = useState({});      // { [작품id]: true } — 내가 누른 작품
   const [saved, setSaved] = useState({});       // { [작품id]: true } — 내가 보관한 작품
@@ -132,7 +135,7 @@ export default function App() {
   // ── URL ↔ 화면 상태 동기화 ──────────────────────────────
   // 탭·상세가 주소에 남아 딥링크 공유와 브라우저 뒤로가기가 동작한다.
   // /?p=123 → 작품 상세, /?v=saved → 해당 탭, /p/123 (OG rewrite 경유) 도 지원.
-  const ROUTE_VIEWS = ["feed", "saved", "mine", "noti", "admin", "share", "auth", "archive"];
+  const ROUTE_VIEWS = ["feed", "saved", "mine", "noti", "admin", "share", "auth", "archive", "posts"];
   const routeReady = useRef(false); // 첫 applyLocation 전엔 URL을 덮어쓰지 않음
   const popNav = useRef(false);     // 뒤로가기로 인한 변경이면 pushState 생략
   const itemsRef = useRef([]);
@@ -152,6 +155,8 @@ export default function App() {
       }
       flash("찾는 작품이 없거나 무대에서 내려갔어요. 다른 작품을 둘러보세요.");
     }
+    const postQ = Number(sp.get("post") || 0);
+    if (postQ) { setPostId(postQ); setView("post"); return; }
     const v = sp.get("v");
     const ts = sp.get("tool");
     if (ts) {
@@ -167,10 +172,12 @@ export default function App() {
     if (!routeReady.current) return;
     if (popNav.current) { popNav.current = false; return; }
     const url = view === "detail" && sel ? `/?p=${sel.id}`
+      : view === "post" && postId ? `/?post=${postId}`
+      : view === "write" ? "/?v=posts"
       : view === "feed" ? (chal ? `/?challenge=${encodeURIComponent(chal)}` : tool !== "전체" ? `/?tool=${toolSlug(tool)}` : "/")
       : view === "edit" ? "/?v=mine" : `/?v=${view}`;
     if (window.location.pathname + window.location.search !== url) window.history.pushState(null, "", url);
-  }, [view, sel, tool, chal]);
+  }, [view, sel, tool, chal, postId]);
 
   // 뒤로가기/앞으로가기 → URL을 다시 읽어 화면 복원
   useEffect(() => {
@@ -205,6 +212,7 @@ export default function App() {
     db.fetchCategories().then((cs) => { if (active && cs.length) setCats(cs); }).catch(() => {});
     db.fetchStageWeeks().then((r) => { if (active) setStages(r); }).catch(() => {});
     db.fetchChallenges().then((r) => { if (active) setChallenges(r); }).catch(() => {});
+    db.fetchPosts().then((r) => { if (active) setPosts(r); }).catch(() => {});
     return () => { active = false; };
   }, []);
 
@@ -262,6 +270,38 @@ export default function App() {
     setView("auth");
     flash("로그인이 필요합니다");
     return false;
+  };
+
+  // ── 이야기(글) ──
+  const openPost = (id) => { setPostId(id); setView("post"); window.scrollTo(0, 0); };
+  const startWrite = (preset) => {
+    setDraftPost(preset || {}); // 로그인하고 돌아와도 쓰던 대상(관련 작품)을 그대로 이어서 쓴다
+    if (!requireAuth("write")) return;
+    setView("write"); window.scrollTo(0, 0);
+  };
+  const savePost = async (form) => {
+    try {
+      if (draftPost && draftPost.id) {
+        const row = await db.updatePost(draftPost.id, form);
+        setPosts((ps) => (ps || []).map((x) => (x.id === row.id ? row : x)));
+        flash("글을 고쳤습니다"); openPost(row.id);
+      } else {
+        const row = await db.insertPost(form, user.id, username);
+        setPosts((ps) => [row, ...(ps || [])]);
+        flash("글을 올렸습니다"); openPost(row.id);
+      }
+      setDraftPost(null);
+    } catch (e) {
+      console.error("[savePost]", e);
+      const m = String((e && e.message) || "");
+      flash(/[가-힣]/.test(m) ? m : "글을 올리지 못했습니다. 쓴 내용은 그대로 있으니 다시 시도해 주세요.", "error");
+    }
+  };
+  const removePost = async (id) => {
+    try { await db.deletePost(id); }
+    catch (e) { console.error("[deletePost]", e); flash("글을 지우지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "error"); return; }
+    setPosts((ps) => (ps || []).filter((x) => x.id !== id));
+    setView("posts"); flash("글을 지웠습니다");
   };
 
   // 관리자 전용: 작품 삭제 (UI 게이트 + 서버 RLS 정책으로 이중 보호)
@@ -450,6 +490,7 @@ export default function App() {
         onLogout={logout}
         onLogin={() => { setAuthNext("feed"); setView("auth"); }}
         onBell={openNoti} unread={unread} hasArchive={stages.length > 0 || challenges.length > 0}
+        hasPosts={posts !== null}
       />
       <main id="main" style={S.main}>
         {!loaded && <LoadingStage deep={/[?&]p=\d|^\/p\/\d/.test(window.location.search + window.location.pathname)} />}
@@ -482,10 +523,12 @@ export default function App() {
             onTool={goTool} onEdit={() => startEdit(items.find((x) => x.id === sel.id) || sel)}
             related={related} onOpen={openDetail} onShare={() => requireAuth("share") && setView("share")}
             challenge={chalById[(items.find((x) => x.id === sel.id) || sel).challenge_id] || null} onChallenge={goChallenge}
-            weekNo={weekOf[sel.id]} />
+            weekNo={weekOf[sel.id]}
+            stories={posts === null ? null : posts.filter((x) => x.project_id === sel.id)}
+            onOpenPost={openPost} onWriteAbout={() => startWrite({ project_id: sel.id, kind: "story" })} />
         )}
         {view === "auth" && (
-          <Auth onDone={() => { setView(authNext || "feed"); setAuthNext(null); flash("환영합니다"); }}
+          <Auth onDone={() => { setView(authNext || "feed"); setAuthNext(null); window.scrollTo(0, 0); flash("환영합니다"); }}
             onCancel={() => setView("feed")} onOpenLegal={setLegalDoc} />
         )}
         {view === "share" && (
@@ -500,6 +543,21 @@ export default function App() {
         {view === "edit" && editing && (
           <Share key={editing.id} builder={username} cats={cats} schemaReady={schemaReady} initial={editing} activeChallenge={activeChallenge}
             onCancel={() => { openDetail(editing); setEditing(null); }} onSubmit={saveEdit} />
+        )}
+        {view === "posts" && posts && (
+          <PostsBoard posts={posts} items={items} onOpen={openPost} onWrite={() => startWrite()} />
+        )}
+        {view === "post" && (
+          <PostView post={(posts || []).find((x) => x.id === postId)} loading={posts === null && !loaded}
+            project={items.find((x) => x.id === ((posts || []).find((y) => y.id === postId) || {}).project_id)}
+            canEdit={!!user && ((posts || []).find((x) => x.id === postId) || {}).user_id === user.id}
+            canDelete={!!user && (isAdmin || ((posts || []).find((x) => x.id === postId) || {}).user_id === user.id)}
+            onBack={() => setView("posts")} onOpenProject={openDetail}
+            onEdit={(x) => startWrite(x)} onDelete={removePost} />
+        )}
+        {view === "write" && draftPost && (
+          <PostForm initial={draftPost} items={items} username={username}
+            onCancel={() => { setDraftPost(null); setView(postId && draftPost.id ? "post" : "posts"); }} onSubmit={savePost} />
         )}
         {view === "archive" && (
           <Archive stages={stages} challenges={challenges} items={items} onOpen={openDetail} onChallenge={goChallenge}
@@ -600,11 +658,11 @@ function BrandMark() {
   );
 }
 
-function Header({ view, setView, savedCount, user, username, isAdmin, onShare, onLogout, onLogin, onBell, unread, hasArchive }) {
+function Header({ view, setView, savedCount, user, username, isAdmin, onShare, onLogout, onLogin, onBell, unread, hasArchive, hasPosts }) {
   const compact = useIsMobile(560); // 좁은 화면에선 라벨을 줄여 헤더 넘침 방지
   const Tab = ({ id, label, badge }) => (
     <button onClick={() => setView(id)} className="tab" aria-current={view === id ? "page" : undefined}
-      style={{ ...S.tab, ...(view === id ? S.tabActive : {}) }}>
+      style={{ ...S.tab, ...(view === id || (id === "posts" && (view === "post" || view === "write")) ? S.tabActive : {}) }}>
       {label}{badge ? <span style={S.badge}>{badge}</span> : null}
     </button>
   );
@@ -639,6 +697,7 @@ function Header({ view, setView, savedCount, user, username, isAdmin, onShare, o
       <nav style={S.nav} className="tabscroll">
         <Tab id="feed" label="쇼케이스" />
         <Tab id="saved" label="보관함" badge={savedCount || null} />
+        {hasPosts && <Tab id="posts" label="이야기" />}
         <Tab id="mine" label="내 작품" />
         {hasArchive && <Tab id="archive" label="무대 기록" />}
       </nav>
@@ -1149,6 +1208,171 @@ function ChallengeBanner({ c, onSee, onJoin }) {
 }
 
 // 무대 기록: 주간 무대 회차 + 월간 챌린지 목록
+// ── 이야기(글) ─────────────────────────────────────────────
+const POST_KINDS = { story: "제작기", tip: "팁과 프롬프트", question: "질문", free: "자유" };
+
+// 본문은 HTML로 해석하지 않는다. 줄바꿈은 그대로, http(s) 주소만 링크로 바꾼다.
+function PostBody({ text }) {
+  const parts = String(text || "").split(/(https?:\/\/[^\s<>"']+)/g);
+  return (
+    <div style={S.postBody}>
+      {parts.map((t, i) => {
+        const href = i % 2 === 1 ? safeUrl(t.replace(/[).,!?]+$/, "")) : null;
+        if (!href) return <React.Fragment key={i}>{t}</React.Fragment>;
+        const tail = t.slice(href.length);
+        return <React.Fragment key={i}><a href={href} target="_blank" rel="noopener noreferrer nofollow ugc" style={S.postLink}>{href}</a>{tail}</React.Fragment>;
+      })}
+    </div>
+  );
+}
+
+function PostRow({ post, project, onOpen }) {
+  return (
+    <a href={`/?post=${post.id}`} className="link" style={S.postRow}
+      onClick={(e) => { e.preventDefault(); onOpen(post.id); }}>
+      <span style={S.archMeta}>
+        <span style={S.archStatus}>{POST_KINDS[post.kind] || "자유"}</span>
+        @{post.username || "익명"} · {ymd(post.created_at)}
+        {project && <span style={S.postProj}>{project.title}</span>}
+      </span>
+      <b style={S.archTitle}>{post.title}</b>
+      <span style={S.postExcerpt}>{String(post.body || "").replace(/\s+/g, " ").slice(0, 110)}</span>
+    </a>
+  );
+}
+
+function PostsBoard({ posts, items, onOpen, onWrite }) {
+  const [kind, setKind] = useState("all");
+  const byId = Object.fromEntries(items.map((p) => [p.id, p]));
+  const list = kind === "all" ? posts : posts.filter((x) => x.kind === kind);
+  return (
+    <div style={S.formWrap} className="rise">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
+        <h1 style={{ ...S.formH1, marginBottom: 0 }} className="rise-1">이야기</h1>
+        <button className="cta" style={S.cta} onClick={onWrite}>글쓰기</button>
+      </div>
+      <p style={{ ...S.formSub, marginTop: 8 }} className="rise-2">만들면서 막혔던 곳, 통했던 프롬프트, 써 본 후기를 글로 나눠요.</p>
+      <div role="group" aria-label="글 종류" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+        {[["all", "전체"], ...Object.entries(POST_KINDS)].map(([k, label]) => (
+          <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}
+            style={{ ...S.catChip, ...(kind === k ? S.catChipActive : {}) }}>{label}</button>
+        ))}
+      </div>
+      {list.length === 0
+        ? <p style={{ ...S.note, fontSize: 14, marginTop: 24 }}>{posts.length === 0 ? "아직 올라온 글이 없어요. 첫 이야기를 남겨 주세요." : "이 종류의 글은 아직 없어요."}</p>
+        : list.map((x) => <PostRow key={x.id} post={x} project={byId[x.project_id]} onOpen={onOpen} />)}
+    </div>
+  );
+}
+
+function PostView({ post, loading, project, canEdit, canDelete, onBack, onOpenProject, onEdit, onDelete }) {
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => {
+    if (post) document.title = `${post.title} · 바이브스테이지`;
+    return () => { document.title = "바이브스테이지: 만든 거, 일단 자랑부터"; };
+  }, [post && post.title]);
+  if (!post) {
+    return (
+      <div style={S.formWrap}>
+        <button onClick={onBack} style={S.back} className="link">← 이야기 목록</button>
+        <p style={{ ...S.note, fontSize: 14 }}>{loading ? "글을 불러오는 중입니다." : "찾는 글이 없거나 지워졌어요."}</p>
+      </div>
+    );
+  }
+  const edited = post.updated_at && new Date(post.updated_at) - new Date(post.created_at) > 60000;
+  return (
+    <article style={S.formWrap} className="rise">
+      <button onClick={onBack} style={S.back} className="link">← 이야기 목록</button>
+      <div style={{ ...S.archMeta, marginTop: 14 }}>
+        <span style={S.archStatus}>{POST_KINDS[post.kind] || "자유"}</span>
+        @{post.username || "익명"} · {ymd(post.created_at)}{edited ? " · 고침" : ""}
+      </div>
+      <h1 style={{ ...S.formH1, marginTop: 10 }}>{post.title}</h1>
+      {project && (
+        <button className="card" style={S.postProjCard} onClick={() => onOpenProject(project)}>
+          <span style={{ ...S.relSwatch, background: coverGrad(project.hue) }} aria-hidden="true">
+            {project.thumb && <img src={project.thumb} alt="" loading="lazy" style={S.relImg} />}
+          </span>
+          <span style={{ minWidth: 0, textAlign: "left" }}>
+            <span style={S.archMeta}>관련 작품</span>
+            <b style={S.relTitle}>{project.title}</b>
+          </span>
+        </button>
+      )}
+      <PostBody text={post.body} />
+      {(canEdit || canDelete) && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 28, paddingTop: 18, borderTop: `1px solid ${C.line}` }}>
+          {canEdit && <button className="chip" style={S.ghostBtn} onClick={() => onEdit(post)}>고치기</button>}
+          {canDelete && !confirm && <button className="chip" style={S.ghostBtn} onClick={() => setConfirm(true)}>지우기</button>}
+          {confirm && (
+            <span role="alertdialog" aria-label="글 지우기 확인" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <span style={{ fontSize: 13.5, color: C.sub }}>지운 글은 되돌릴 수 없어요.</span>
+              <button className="cta" style={{ ...S.cta, background: C.danger, borderColor: C.danger }} onClick={() => onDelete(post.id)}>지우기</button>
+              <button className="chip" style={S.ghostBtn} onClick={() => setConfirm(false)}>취소</button>
+            </span>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function PostForm({ initial, items, username, onCancel, onSubmit }) {
+  const [f, setF] = useState({
+    kind: initial.kind || "story", title: initial.title || "", body: initial.body || "",
+    project_id: initial.project_id || "",
+  });
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
+  const mine = items.filter((p) => p.builder === username);
+  const others = items.filter((p) => p.builder !== username);
+  const titleOk = f.title.trim().length >= 2;
+  const bodyOk = f.body.trim().length >= 10;
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!titleOk || !bodyOk || busy) return;
+    setBusy(true);
+    await onSubmit({ kind: f.kind, title: f.title.trim(), body: f.body.trim(), project_id: f.project_id ? Number(f.project_id) : null });
+    setBusy(false);
+  };
+  return (
+    <form style={S.formWrap} className="rise" onSubmit={submit}>
+      <h1 style={S.formH1}>{initial.id ? "글 고치기" : "이야기 쓰기"}</h1>
+      <p style={S.formSub}>작품을 만든 과정, 막혔다 풀린 방법, 써 본 후기처럼 다른 사람에게 도움이 될 이야기를 남겨 주세요.</p>
+      <Field label="종류" as="div">
+        <div role="group" aria-label="글 종류" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {Object.entries(POST_KINDS).map(([k, label]) => (
+            <button type="button" key={k} className="chip" aria-pressed={f.kind === k} onClick={() => set("kind", k)}
+              style={{ ...S.catChip, ...(f.kind === k ? S.catChipActive : {}) }}>{label}</button>
+          ))}
+        </div>
+      </Field>
+      <Field label="제목" hint={`${f.title.length}/80`}>
+        <input style={S.in} value={f.title} maxLength={80} required onChange={(e) => set("title", e.target.value)}
+          placeholder="예: Cursor로 결제 화면 붙이다 막힌 3가지" />
+      </Field>
+      <Field label="관련 작품 (선택)">
+        <select style={S.in} value={f.project_id} onChange={(e) => set("project_id", e.target.value)}>
+          <option value="">연결하지 않음</option>
+          {mine.length > 0 && <optgroup label="내 작품">{mine.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</optgroup>}
+          {others.length > 0 && <optgroup label="다른 작품">{others.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</optgroup>}
+        </select>
+      </Field>
+      <Field label="본문" hint={`${f.body.length.toLocaleString()}/10,000`}>
+        <textarea style={{ ...S.in, minHeight: 260, lineHeight: 1.7 }} value={f.body} maxLength={10000} required
+          onChange={(e) => set("body", e.target.value)}
+          placeholder={"무엇을 만들려고 했는지, 어디서 막혔고 어떻게 풀었는지 적어 주세요.\n주소(https://...)는 자동으로 링크가 됩니다."} />
+      </Field>
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
+        <button type="button" className="chip" style={S.ghostBtn} onClick={onCancel}>취소</button>
+        <button type="submit" className="cta" style={{ ...S.cta, opacity: titleOk && bodyOk && !busy ? 1 : 0.5 }}
+          disabled={!titleOk || !bodyOk || busy}>{busy ? "올리는 중" : initial.id ? "고친 내용 저장" : "글 올리기"}</button>
+      </div>
+      {!bodyOk && f.body.length > 0 && <p style={S.note}>본문은 10자 이상 적어 주세요.</p>}
+    </form>
+  );
+}
+
 function Archive({ stages, challenges, items, onOpen, onChallenge, onShare }) {
   const now = Date.now();
   const byId = Object.fromEntries(items.map((p) => [p.id, p]));
@@ -1308,7 +1532,7 @@ function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse, first
   );
 }
 
-function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved, isOwner, isFirst, onTool, onEdit, related = [], onOpen, onShare, challenge, onChallenge, weekNo }) {
+function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved, isOwner, isFirst, onTool, onEdit, related = [], onOpen, onShare, challenge, onChallenge, weekNo, stories = null, onOpenPost, onWriteAbout }) {
   const isLiked = !!liked[p.id];
   // 탭 제목·브라우저 기록에 작품 이름이 남도록
   useEffect(() => {
@@ -1568,6 +1792,17 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
           </div>
         </aside>
       </div>
+      {stories && (
+        <section style={S.relWrap} aria-labelledby="story-h">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <h2 id="story-h" style={{ ...S.relH, margin: 0 }}>이 작품 이야기{stories.length ? ` ${stories.length}` : ""}</h2>
+            <button className="chip" style={S.ghostBtn} onClick={onWriteAbout}>이 작품에 대해 글쓰기</button>
+          </div>
+          {stories.length === 0
+            ? <p style={{ ...S.note, fontSize: 13.5 }}>만든 과정, 써 본 후기, 응용한 방법을 긴 글로 남겨 보세요.</p>
+            : stories.slice(0, 5).map((x) => <PostRow key={x.id} post={x} onOpen={onOpenPost} />)}
+        </section>
+      )}
       <section style={S.relWrap} aria-labelledby="rel-h">
         <h2 id="rel-h" style={S.relH}>{related.length ? "이어서 볼 작품" : "다음 무대는 당신 차례"}</h2>
         <div style={S.relGrid}>
@@ -2394,6 +2629,12 @@ const S = {
   archTitle: { display: "block", fontSize: 15.5, fontWeight: 600, color: C.ink, marginTop: 3 },
   archLink: { background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" },
   archNote: { display: "block", fontSize: 13, color: C.sub, marginTop: 3 },
+  postRow: { display: "block", padding: "16px 0", borderBottom: `1px solid ${C.line}`, color: "inherit", textDecoration: "none" },
+  postExcerpt: { display: "block", fontSize: 13.5, color: C.sub, marginTop: 4, lineHeight: 1.55, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  postProj: { color: C.accentDeep, fontWeight: 600, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  postBody: { fontSize: 16, lineHeight: 1.8, color: C.ink, whiteSpace: "pre-wrap", overflowWrap: "anywhere", marginTop: 22 },
+  postLink: { color: C.accentDeep, textDecoration: "underline", textUnderlineOffset: 3 },
+  postProjCard: { display: "flex", alignItems: "center", gap: 12, padding: 10, marginTop: 6, width: "100%", maxWidth: 360, border: `1px solid ${C.line}`, borderRadius: 12, background: C.paper, cursor: "pointer", color: "inherit" },
   weekNo: { flex: "none", width: 56, height: 56, borderRadius: 12, background: C.ink, color: "#F7F4EF", display: "grid", placeItems: "center", fontSize: 13.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" },
   inviteCard: { position: "relative", overflow: "hidden", textAlign: "left", cursor: "pointer", minHeight: 220, display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 8, padding: "22px 20px", borderRadius: 14, border: `1px dashed ${C.lineStrong}`, background: C.paperAlt, color: C.ink, font: "inherit" },
   inviteSpot: { position: "absolute", left: "50%", top: -80, width: 280, height: 260, transform: "translateX(-50%)", background: "radial-gradient(ellipse 40% 60% at 50% 20%, rgba(86,114,138,.16), transparent 70%)", pointerEvents: "none" },
