@@ -360,6 +360,35 @@ export async function deletePost(id) {
   if (error) throw error;
 }
 
+// ── API 키 (쿼리12) ─────────────────────────────────────────
+// 표가 아직 없으면 null → 화면에서 API 키 칸을 숨긴다
+export async function listApiKeys() {
+  if (isMock) return (mem.apiKeys || []).map((k) => ({ ...k }));
+  const { data, error } = await supabase.from("api_keys")
+    .select("id,name,prefix,created_at,last_used_at,revoked_at").order("id", { ascending: false });
+  if (error) { console.warn("[listApiKeys]", error.message); return null; }
+  return data;
+}
+
+// 원문 키는 이 응답에서 한 번만 받는다
+export async function createApiKey(name) {
+  if (isMock) {
+    const hex = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const key = `vs_${hex}`;
+    mem.apiKeys = [{ id: nextId(), name: name || "Claude", prefix: key.slice(0, 10), created_at: new Date().toISOString(), last_used_at: null, revoked_at: null }, ...(mem.apiKeys || [])];
+    return key;
+  }
+  const { data, error } = await supabase.rpc("create_api_key", { p_name: name });
+  if (error) throw error;
+  return data;
+}
+
+export async function revokeApiKey(id) {
+  if (isMock) { const k = (mem.apiKeys || []).find((x) => x.id === id); if (k) k.revoked_at = new Date().toISOString(); return; }
+  const { error } = await supabase.rpc("revoke_api_key", { p_id: id });
+  if (error) throw error;
+}
+
 export async function createChallenge(c) {
   if (isMock) { const row = { ...c, id: nextId() }; mem.challenges.unshift(row); return { ...row }; }
   const { data, error } = await supabase.from("challenges").insert(c).select().single();

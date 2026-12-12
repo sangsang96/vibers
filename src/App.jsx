@@ -565,6 +565,7 @@ export default function App() {
         )}
         {view === "mine" && <Mine items={items} username={username} onShare={() => requireAuth("share") && setView("share")} onEdit={startEdit} onOpen={openDetail}
           loggedIn={!!user} onLogin={() => { setAuthNext("mine"); setView("auth"); }} onDelete={deleteItem} />}
+        {view === "mine" && user && <ApiKeys flash={flash} />}
         {view === "admin" && (
           <Admin isAdmin={isAdmin} user={user} onGoLogin={() => { setAuthNext("admin"); setView("auth"); }}
             items={items} allComments={adminComments} onDeleteItem={deleteItem} onDeleteComment={deleteComment}
@@ -2094,6 +2095,104 @@ function Field({ label, hint, children, as }) {
   );
 }
 
+// ── API 키: Claude Code 같은 도구가 내 계정으로 작품과 글을 올리게 한다 ──────────
+const API_DOCS = "https://vibestage-rho.vercel.app/api-docs.md";
+const API_ASK = `${API_DOCS} 문서를 읽고, 방금 만든 작품을 바이브스테이지에 올려줘. API 키는 환경변수 VIBESTAGE_API_KEY에 있어.`;
+
+function ApiKeys({ flash }) {
+  const [keys, setKeys] = useState(undefined); // undefined 불러오는 중, null 준비 안 됨(쿼리12 전)
+  const [name, setName] = useState("Claude Code");
+  const [fresh, setFresh] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState("");
+  const [confirmId, setConfirmId] = useState(null);
+  const reload = () => db.listApiKeys().then(setKeys);
+  useEffect(() => { reload(); }, []);
+  if (keys === undefined || keys === null) return null;
+  const live = keys.filter((k) => !k.revoked_at);
+  const create = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { setFresh(await db.createApiKey(name.trim() || "Claude Code")); await reload(); }
+    catch (e) { flash((e && e.message) || "키를 만들지 못했습니다.", "error"); }
+    setBusy(false);
+  };
+  const revoke = async (id) => {
+    try { await db.revokeApiKey(id); setConfirmId(null); await reload(); flash("키를 끊었습니다. 이 키로는 더 이상 올릴 수 없어요."); }
+    catch { flash("키를 끊지 못했습니다. 다시 시도해 주세요.", "error"); }
+  };
+  const when = (iso) => (iso ? timeAgo(iso) : "아직 안 씀");
+  return (
+    <section style={{ ...S.formWrap, paddingTop: 0 }} aria-labelledby="api-h">
+      <div style={S.formSec}>
+        <h2 id="api-h" style={S.formSecH}>Claude에서 바로 올리기</h2>
+        <p style={{ ...S.note, fontSize: 14, margin: "0 0 14px", lineHeight: 1.65 }}>
+          API 키를 만들어 Claude Code에 알려 주면, 만든 작품을 대화 한 번으로 올리고 고칠 수 있어요.
+          키는 비밀번호처럼 다뤄 주세요. 키가 있으면 누구나 내 이름으로 글을 올릴 수 있습니다.
+        </p>
+
+        {fresh ? (
+          <div style={S.keyFresh} role="status">
+            <b style={{ fontSize: 14, color: C.ink }}>새 키가 만들어졌어요. 이 화면을 벗어나면 다시 볼 수 없습니다.</b>
+            <div style={{ ...S.cmdRow, marginTop: 10 }}>
+              <code style={S.cmdText}>{fresh}</code>
+              <button style={S.cmdCopy} onClick={() => copyText(fresh, setCopied, "key")}>{copied === "key" ? "복사됨" : "키 복사"}</button>
+            </div>
+            <ol style={S.keySteps}>
+              <li>내 컴퓨터에 키를 저장합니다. Windows는 PowerShell, Mac은 터미널에 붙여 넣으세요.
+                <div style={{ ...S.cmdRow, marginTop: 6 }}>
+                  <code style={S.cmdText}>setx VIBESTAGE_API_KEY "{fresh}"</code>
+                  <button style={S.cmdCopy} onClick={() => copyText(`setx VIBESTAGE_API_KEY "${fresh}"`, setCopied, "win")}>{copied === "win" ? "복사됨" : "Windows"}</button>
+                  <button style={S.cmdCopy} onClick={() => copyText(`echo 'export VIBESTAGE_API_KEY="${fresh}"' >> ~/.zshrc`, setCopied, "mac")}>{copied === "mac" ? "복사됨" : "Mac"}</button>
+                </div>
+              </li>
+              <li>Claude Code를 새로 열고 이렇게 말하세요.
+                <div style={{ ...S.cmdRow, marginTop: 6 }}>
+                  <code style={S.cmdText}>{API_ASK}</code>
+                  <button style={S.cmdCopy} onClick={() => copyText(API_ASK, setCopied, "ask")}>{copied === "ask" ? "복사됨" : "복사"}</button>
+                </div>
+              </li>
+            </ol>
+            <button className="chip" style={{ ...S.ghostBtn, marginTop: 12 }} onClick={() => { setFresh(""); setCopied(""); }}>저장했어요, 닫기</button>
+          </div>
+        ) : live.length < 5 ? (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input style={{ ...S.in, flex: "1 1 200px", width: "auto" }} value={name} maxLength={40}
+              onChange={(e) => setName(e.target.value)} aria-label="키 이름" placeholder="키 이름, 예: 회사 노트북 Claude Code" />
+            <button className="cta" style={{ ...S.cta, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={create}>{busy ? "만드는 중" : "API 키 만들기"}</button>
+          </div>
+        ) : (
+          <p style={{ ...S.note, fontSize: 13.5 }}>키는 5개까지 만들 수 있어요. 안 쓰는 키를 끊으면 새로 만들 수 있습니다.</p>
+        )}
+
+        {keys.length > 0 && (
+          <ul style={S.keyList} aria-label="내 API 키">
+            {keys.map((k) => (
+              <li key={k.id} style={{ ...S.keyRow, opacity: k.revoked_at ? 0.55 : 1 }}>
+                <span style={{ minWidth: 0 }}>
+                  <b style={{ fontSize: 14, color: C.ink }}>{k.name}</b>
+                  <span style={S.keyMeta}><code style={S.code}>{k.prefix}…</code> 만든 날 {ymd(k.created_at)} · 마지막 사용 {when(k.last_used_at)}</span>
+                </span>
+                {k.revoked_at ? <span style={S.keyMeta}>끊김</span>
+                  : confirmId === k.id ? (
+                    <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <button className="cta" style={{ ...S.cta, background: C.danger, borderColor: C.danger, padding: "7px 12px", fontSize: 13 }} onClick={() => revoke(k.id)}>끊기</button>
+                      <button className="chip" style={S.delCancel} onClick={() => setConfirmId(null)}>취소</button>
+                    </span>
+                  ) : <button className="chip" style={S.delCancel} onClick={() => setConfirmId(k.id)}>끊기</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p style={{ ...S.takeNote, marginTop: 12 }}>
+          개발자용 설명서: <a href={API_DOCS} target="_blank" rel="noopener noreferrer" style={S.postLink}>api-docs.md</a>.
+          작품 하루 10개, 글 하루 10편까지 올릴 수 있어요.
+        </p>
+      </div>
+    </section>
+  );
+}
+
 function Mine({ items, username, onShare, onEdit, onOpen, loggedIn, onLogin, onDelete }) {
   const [confirmId, setConfirmId] = useState(null);
   const mine = items.filter((p) => p.builder === username);
@@ -2608,6 +2707,11 @@ input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webki
 `;
 
 const S = {
+  keyFresh: { border: `1px solid ${C.line}`, borderRadius: 12, padding: 16, background: C.paperAlt },
+  keySteps: { margin: "14px 0 0", paddingLeft: 20, fontSize: 13.5, color: C.sub, lineHeight: 1.6, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 },
+  keyList: { listStyle: "none", padding: 0, margin: "18px 0 0", borderTop: `1px solid ${C.line}` },
+  keyRow: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: `1px solid ${C.line}` },
+  keyMeta: { display: "block", fontSize: 12.5, color: C.muted, marginTop: 3 },
   confirmBox: { marginTop: 12, padding: "12px 14px", borderRadius: 10, border: "1px solid #E8C9C0", background: "#FBF1EE" },
   headChal: { background: "#EEF1F4", borderColor: C.accentTint, color: C.accentDeep },
   featLabelRow: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 10 },
