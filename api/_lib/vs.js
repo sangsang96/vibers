@@ -27,7 +27,8 @@ export function fail(res, status, message) {
 
 // 본문: Vercel 이 JSON 을 풀어 주지만, 문자열로 오면 직접 푼다
 export function bodyOf(req) {
-  const b = req.body;
+  let b;
+  try { b = req.body; } catch { return null; } // Vercel 은 잘못된 JSON 이면 req.body 를 읽는 순간 오류를 던진다
   if (b && typeof b === "object" && !Array.isArray(b)) return b;
   if (typeof b === "string" && b.trim()) {
     try { const j = JSON.parse(b); if (j && typeof j === "object" && !Array.isArray(j)) return j; } catch { /* 아래에서 처리 */ }
