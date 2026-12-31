@@ -36,6 +36,7 @@ export const hasBundle1 = (rows) => isMock || (rows || []).some((r) => r && "ai_
 const SEED = [
   { id: 1, title: "구독 해지 방어 대시보드", cat: "일과 업무 자동화", form: "웹", stacks: ["React", "Supabase"], demo: "https://example.com/d1", github: "https://github.com/supabase/supabase", builder: "indiebuilder", hue: 18, story: "우리 서비스 이탈률을 보다가 답답해서 만든 리텐션 대시보드. 이탈 점수를 자동으로 계산합니다.", likes: 142, comments: 18, demo_clicks: 12, github_clicks: 5, clone_clicks: 3,
     ai_tools: ["Cursor", "ChatGPT"], experience: "개발자", build_time: "주말", stage: "MVP", ask: "이탈 점수 기준이 납득되시나요?", no_signup: true, env_vars: ["SUPABASE_URL", "SUPABASE_ANON_KEY"],
+    try_info: { result: "고객별 이탈 위험 점수와 이번 주 연락할 고객 목록", input: "결제 기록과 로그인 기록 CSV 파일", limits: "고객이 100명보다 적으면 점수가 잘 맞지 않아요", storage: "내 기기에만 저장", ai: "보내지 않음" },
     prompt: "결제 테이블과 로그인 기록만으로 이탈 위험 점수를 0~100으로 계산하는 SQL 뷰를 만들어줘.",
     making: { why: "매주 엑셀로 이탈 고객을 뽑는 게 지겨웠습니다.", stuck: "점수 기준을 정하는 게 코드보다 어려웠어요.", learned: "", next: "슬랙 알림을 붙일 예정입니다." } },
   { id: 2, title: "인스타 릴스 자동 생성 봇", cat: "창작", form: "봇과 자동화", stacks: ["n8n", "Python"], demo: "https://example.com/d2", github: "https://github.com/n8n-io/n8n", builder: "automate_kr", hue: 268, story: "키워드를 넣으면 대본, 자막, 썸네일을 만들어 예약 업로드까지. n8n 워크플로우 하나로 끝납니다.", likes: 301, comments: 44, demo_clicks: 30, github_clicks: 9, clone_clicks: 7,

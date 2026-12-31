@@ -29,6 +29,10 @@ const EXPERIENCES = ["처음", "조금 해봄", "개발자"];
 const BUILD_TIMES = ["하루 안", "주말", "2주 안", "한 달 이상"];
 const STAGES = ["아이디어 검증", "MVP", "운영 중"];
 const MAKING_QS = [["why", "왜 만들었어?"], ["stuck", "어디서 제일 막혔어?"], ["learned", "해보니까 배운 점은?"], ["next", "다음엔 뭘 붙일 거야?"]];
+// 써보기 전에: 메이커가 스스로 적는 내용이고 사이트가 확인한 정보가 아니다 (쿼리13)
+const TRY_QS = [["result", "받게 되는 결과"], ["input", "넣어야 하는 것"], ["limits", "안 되는 것"]];
+const TRY_STORAGE = ["저장 안 함", "내 기기에만 저장", "서버에 저장"];
+const TRY_AI = ["보내지 않음", "보냄"];
 const CMT_KINDS = [["tried", "써봤어요"], ["bug", "버그 제보"], ["idea", "아이디어"], ["question", "질문"]];
 const KIND_LABEL = Object.fromEntries(CMT_KINDS);
 const KIND_TONE = { bug: { background: "#F6E3DE", color: "#8A3324" }, idea: { background: "#E3EAEF", color: "#3F5A70" } };
@@ -1565,6 +1569,11 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
 
   const tools = arr(p.ai_tools);
   const making = MAKING_QS.filter(([k]) => (p.making?.[k] || "").trim());
+  const tryInfo = p.try_info || {};
+  const tryRows = TRY_QS.map(([k, label]) => [label, tryInfo[k]]);
+  tryRows.push(["입력한 내용", [tryInfo.storage, tryInfo.ai && `AI 서비스로 ${tryInfo.ai}`].filter(Boolean).join(", ")]);
+  const tryShown = tryRows.filter(([, v]) => v);
+  if (tryShown.length && p.no_signup) tryShown.push(["가입", "없이 바로 써볼 수 있어요"]);
   const facts = [["코딩 경험", p.experience], ["걸린 시간", p.build_time], ["단계", p.stage]].filter(([, v]) => v);
   const stacks = arr(p.stacks);
   const envs = arr(p.env_vars);
@@ -1705,6 +1714,25 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
         </div>
 
         <div style={isMobile ? { order: 2 } : { gridColumn: 1, gridRow: 2 }}>
+          {tryShown.length > 0 && (
+            <section style={S.tryPanel} aria-labelledby="try-h">
+              <h2 id="try-h" style={S.panelH}>써보기 전에</h2>
+              <dl style={S.tryList}>
+                {tryShown.map(([k, v]) => (
+                  <div key={k} style={S.tryRow}><dt style={S.tryK}>{k}</dt><dd style={S.tryV}>{v}</dd></div>
+                ))}
+              </dl>
+              <p style={S.tryNote}>메이커가 직접 적은 내용이에요. 바이브스테이지가 확인한 정보는 아니에요.</p>
+            </section>
+          )}
+          {isOwner && !tryShown.length && (
+            <div style={S.tryPanel}>
+              <h2 style={S.panelH}>써보기 전에</h2>
+              <p style={{ ...S.stackLine, margin: "0 0 12px" }}>무엇을 넣으면 무엇이 나오는지, 입력한 내용이 저장되는지 적어 두면 방문자가 안심하고 눌러 봐요. 이 안내는 나에게만 보여요.</p>
+              <button className="chip" style={S.catChip} onClick={onEdit}>써보기 전에 채우기</button>
+            </div>
+          )}
+
           {isMobile && howPanel}
 
           {making.length > 0 && (
@@ -1846,6 +1874,7 @@ function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady, active
     build_time: initial?.build_time || "", stage: initial?.stage || "", prompt: initial?.prompt || "",
     making: { why: "", stuck: "", learned: "", next: "", ...(initial?.making || {}) },
     ask: initial?.ask || "", no_signup: !!initial?.no_signup,
+    try_info: { result: "", input: "", limits: "", storage: "", ai: "", ...(initial?.try_info || {}) },
     github: initial?.github || "", env: arr(initial?.env_vars).join(", "),
     sns: arr(initial?.sns).length ? arr(initial.sns) : [""], stacks: arr(initial?.stacks), thumb: initial?.thumb || "",
     join: initial ? !!activeChallenge && initial.challenge_id === activeChallenge.id : false,
@@ -1872,7 +1901,7 @@ function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady, active
     setThumbBusy(false);
   };
   // 작성 중 새로고침·창 닫기 시 입력 유실 경고 (새 등록에서 내용이 하나라도 있으면, 수정은 항상)
-  const dirty = editing || !!(f.title || f.story || f.demo || f.github || f.thumb || f.ai_tools.length || Object.values(f.making).some(Boolean));
+  const dirty = editing || !!(f.title || f.story || f.demo || f.github || f.thumb || f.ai_tools.length || Object.values(f.making).some(Boolean) || Object.values(f.try_info).some(Boolean));
   useEffect(() => {
     if (!dirty) return;
     const warn = (e) => { e.preventDefault(); e.returnValue = ""; };
@@ -1883,6 +1912,7 @@ function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady, active
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
   const pick = (k, v) => setF((s) => ({ ...s, [k]: s[k] === v ? "" : v })); // 한 번 더 누르면 해제
   const toggleIn = (k, v) => setF((s) => ({ ...s, [k]: s[k].includes(v) ? s[k].filter((x) => x !== v) : [...s[k], v] }));
+  const setTry = (k, v) => setF((s) => ({ ...s, try_info: { ...s.try_info, [k]: v } }));
   const setMaking = (k, v) => setF((s) => ({ ...s, making: { ...s.making, [k]: v } }));
   const addCustomTool = () => {
     const t = customTool.trim().slice(0, 30);
@@ -1905,11 +1935,12 @@ function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady, active
   const submit = async () => {
     if (!valid || busy) return;
     const making = Object.fromEntries(Object.entries(f.making).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+    const try_info = Object.fromEntries(Object.entries(f.try_info).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
     const payload = {
       title: f.title.trim(), story: f.story.trim(), demo: f.demo.trim(), cat: f.cat, form: f.form,
       github: f.github.trim(), sns: f.sns.map((s) => s.trim()).filter(Boolean), stacks: f.stacks,
       ai_tools: f.ai_tools, experience: f.experience || null, build_time: f.build_time || null, stage: f.stage || null,
-      prompt: f.prompt.trim() || null, making, ask: f.ask.trim() || null, no_signup: f.no_signup,
+      prompt: f.prompt.trim() || null, making, ask: f.ask.trim() || null, no_signup: f.no_signup, try_info,
       env_vars: f.github.trim() ? envList : [],
       ...(f.thumb || editing ? { thumb: f.thumb || null } : {}), // 쿼리06 실행 전에도 등록이 깨지지 않게
       ...(editing ? {} : { builder: builder || "me" }),
@@ -1929,6 +1960,15 @@ function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady, active
       {options.map((o) => (
         <button key={o} type="button" onClick={() => pick(k, o)} className="chip" aria-pressed={f[k] === o}
           style={{ ...S.formChip, ...(f[k] === o ? S.catChipActive : {}) }}>{o}</button>
+      ))}
+    </div>
+  );
+
+  const tryChips = (k, options, label) => (
+    <div style={S.tagRow} role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o} type="button" onClick={() => setTry(k, f.try_info[k] === o ? "" : o)} className="chip" aria-pressed={f.try_info[k] === o}
+          style={{ ...S.formChip, ...(f.try_info[k] === o ? S.catChipActive : {}) }}>{o}</button>
       ))}
     </div>
   );
@@ -1983,6 +2023,20 @@ function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady, active
         </section>
 
         <section style={S.formSec}>
+          <h2 style={S.formSecH}>써보기 전에 <small style={S.formSecSmall}>선택, 아는 것만</small></h2>
+          <p style={S.formHint}>방문자가 데모를 누르기 전에 확인하는 내용이에요. 실제와 다르면 안 되니 확실한 것만 적어주세요.</p>
+          <Field label="받게 되는 결과"><input style={S.in} value={f.try_info.result} maxLength={300} onChange={(e) => setTry("result", e.target.value)} placeholder="예: 이번 달 지출을 항목별로 정리한 표" /></Field>
+          <Field label="넣어야 하는 것"><input style={S.in} value={f.try_info.input} maxLength={300} onChange={(e) => setTry("input", e.target.value)} placeholder="예: 영수증 사진 1장, 10MB 이하" /></Field>
+          <Field label="안 되는 것"><input style={S.in} value={f.try_info.limits} maxLength={300} onChange={(e) => setTry("limits", e.target.value)} placeholder="예: 손글씨 영수증은 잘 못 읽어요" /></Field>
+          <Field label="입력한 내용을 저장하나요?" as="div">{tryChips("storage", TRY_STORAGE, "입력한 내용 저장")}</Field>
+          <Field label="입력한 내용을 AI 서비스로 보내나요?" hint="ChatGPT, Claude API 등" as="div">{tryChips("ai", TRY_AI, "AI 서비스로 전송")}</Field>
+          <label style={S.checkRow}>
+            <input type="checkbox" checked={f.no_signup} onChange={(e) => set("no_signup", e.target.checked)} style={S.checkbox} />
+            가입 없이 바로 써볼 수 있어요
+          </label>
+        </section>
+
+        <section style={S.formSec}>
           <h2 style={S.formSecH}>만든 방법 <small style={S.formSecSmall}>AI만 필수</small></h2>
           <p style={S.formHint}>구경하는 사람이 제일 궁금해하는 부분이에요.</p>
           <Field label="만든 AI" hint="여러 개 고를 수 있어요" as="div">
@@ -2027,10 +2081,6 @@ function Share({ onSubmit, builder, cats, initial, onCancel, schemaReady, active
           <Field label="써본 분께 묻고 싶은 것 하나" hint={'적으면 "피드백 환영"이 붙어요'}>
             <input style={S.in} value={f.ask} maxLength={200} onChange={(e) => set("ask", e.target.value)} placeholder="예: 아이가 혼자 쓰기에 글씨 크기가 괜찮나요?" />
           </Field>
-          <label style={S.checkRow}>
-            <input type="checkbox" checked={f.no_signup} onChange={(e) => set("no_signup", e.target.checked)} style={S.checkbox} />
-            가입 없이 바로 써볼 수 있어요
-          </label>
           <Field label="GitHub 주소" hint={'적으면 "코드 공개"가 붙고 가져가기 안내가 생겨요'}>
             <input style={S.in} type="url" inputMode="url" spellCheck={false} value={f.github} onChange={(e) => set("github", e.target.value)} placeholder="https://github.com/username/repo" />
           </Field>
@@ -2807,6 +2857,12 @@ const S = {
   kindChip: { background: C.paper, borderWidth: 1, borderStyle: "solid", borderColor: C.line, padding: "6px 11px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: C.sub, minHeight: 34 },
   cmtWho: { display: "flex", alignItems: "center", gap: 6, marginBottom: 4, fontSize: 13 },
   kindTag: { fontSize: 11, fontWeight: 600, padding: "1px 6px", borderRadius: 5, background: C.chip, color: C.sub },
+  tryPanel: { border: `1px solid ${C.line}`, borderRadius: 14, padding: "16px 16px 14px", margin: "16px 0 16px", background: C.paper },
+  tryList: { margin: 0 },
+  tryRow: { display: "flex", flexWrap: "wrap", gap: "2px 14px", padding: "9px 0", borderTop: `1px solid ${C.line}` },
+  tryK: { flex: "0 0 104px", fontSize: 13.5, color: C.sub, lineHeight: 1.6 },
+  tryV: { flex: "1 1 200px", minWidth: 0, margin: 0, fontSize: 15, color: C.ink, lineHeight: 1.6, overflowWrap: "anywhere" },
+  tryNote: { fontSize: 12.5, color: C.muted, margin: "10px 0 0", lineHeight: 1.5 },
   takePanel: { border: `1px solid ${C.line}`, borderRadius: 14, padding: "16px 16px 14px", margin: "24px 0 8px", background: C.paper },
   takeCnt: { fontSize: 12.5, color: C.muted, margin: "-6px 0 10px" },
   cmdRow: { display: "flex", alignItems: "center", gap: 8, background: C.ink, borderRadius: 10, padding: "6px 6px 6px 12px" },
