@@ -2099,6 +2099,9 @@ function Field({ label, hint, children, as }) {
 const API_DOCS = "https://vibestage-rho.vercel.app/api-docs.md";
 const API_ASK = `${API_DOCS} 문서를 읽고, 방금 만든 작품을 바이브스테이지에 올려줘. API 키는 환경변수 VIBESTAGE_API_KEY에 있어.`;
 
+const MCP_ASK = "방금 만든 작품을 바이브스테이지에 올려줘.";
+const mcpCommand = (key) => `claude mcp add --scope user --transport http vibestage https://vibestage-rho.vercel.app/api/mcp --header "Authorization: Bearer ${key}"`;
+
 function ApiKeys({ flash }) {
   const [keys, setKeys] = useState(undefined); // undefined 불러오는 중, null 준비 안 됨(쿼리12 전)
   const [name, setName] = useState("Claude Code");
@@ -2127,7 +2130,7 @@ function ApiKeys({ flash }) {
       <div style={S.formSec}>
         <h2 id="api-h" style={S.formSecH}>Claude에서 바로 올리기</h2>
         <p style={{ ...S.note, fontSize: 14, margin: "0 0 14px", lineHeight: 1.65 }}>
-          API 키를 만들어 Claude Code에 알려 주면, 만든 작품을 대화 한 번으로 올리고 고칠 수 있어요.
+          API 키를 만들어 Claude Code에 연결하면, 만든 작품을 대화 한 번으로 올리고 고칠 수 있어요.
           키는 비밀번호처럼 다뤄 주세요. 키가 있으면 누구나 내 이름으로 글을 올릴 수 있습니다.
         </p>
 
@@ -2139,20 +2142,32 @@ function ApiKeys({ flash }) {
               <button style={S.cmdCopy} onClick={() => copyText(fresh, setCopied, "key")}>{copied === "key" ? "복사됨" : "키 복사"}</button>
             </div>
             <ol style={S.keySteps}>
-              <li>내 컴퓨터에 키를 저장합니다. Windows는 PowerShell, Mac은 터미널에 붙여 넣으세요.
+              <li>터미널에 이 명령을 붙여 넣어 Claude Code와 연결합니다. Windows와 Mac이 같아요.
                 <div style={{ ...S.cmdRow, marginTop: 6 }}>
-                  <code style={S.cmdText}>setx VIBESTAGE_API_KEY "{fresh}"</code>
-                  <button style={S.cmdCopy} onClick={() => copyText(`setx VIBESTAGE_API_KEY "${fresh}"`, setCopied, "win")}>{copied === "win" ? "복사됨" : "Windows"}</button>
-                  <button style={S.cmdCopy} onClick={() => copyText(`echo 'export VIBESTAGE_API_KEY="${fresh}"' >> ~/.zshrc`, setCopied, "mac")}>{copied === "mac" ? "복사됨" : "Mac"}</button>
+                  <code style={S.cmdText}>{mcpCommand(fresh)}</code>
+                  <button style={S.cmdCopy} onClick={() => copyText(mcpCommand(fresh), setCopied, "mcp")}>{copied === "mcp" ? "복사됨" : "명령 복사"}</button>
                 </div>
               </li>
               <li>Claude Code를 새로 열고 이렇게 말하세요.
                 <div style={{ ...S.cmdRow, marginTop: 6 }}>
-                  <code style={S.cmdText}>{API_ASK}</code>
-                  <button style={S.cmdCopy} onClick={() => copyText(API_ASK, setCopied, "ask")}>{copied === "ask" ? "복사됨" : "복사"}</button>
+                  <code style={S.cmdText}>{MCP_ASK}</code>
+                  <button style={S.cmdCopy} onClick={() => copyText(MCP_ASK, setCopied, "say")}>{copied === "say" ? "복사됨" : "복사"}</button>
                 </div>
               </li>
             </ol>
+            <details style={{ marginTop: 14, fontSize: 13.5, color: C.sub, lineHeight: 1.6 }}>
+              <summary style={{ cursor: "pointer", padding: "6px 0" }}>claude 명령이 없거나 다른 AI 도구를 쓴다면</summary>
+              <p style={{ margin: "4px 0 6px" }}>키를 환경변수로 저장한 뒤, 도구를 새로 열고 아래 문장을 말하세요.</p>
+              <div style={S.cmdRow}>
+                <code style={S.cmdText}>setx VIBESTAGE_API_KEY "{fresh}"</code>
+                <button style={S.cmdCopy} onClick={() => copyText(`setx VIBESTAGE_API_KEY "${fresh}"`, setCopied, "win")}>{copied === "win" ? "복사됨" : "Windows"}</button>
+                <button style={S.cmdCopy} onClick={() => copyText(`echo 'export VIBESTAGE_API_KEY="${fresh}"' >> ~/.zshrc`, setCopied, "mac")}>{copied === "mac" ? "복사됨" : "Mac"}</button>
+              </div>
+              <div style={{ ...S.cmdRow, marginTop: 6 }}>
+                <code style={S.cmdText}>{API_ASK}</code>
+                <button style={S.cmdCopy} onClick={() => copyText(API_ASK, setCopied, "ask")}>{copied === "ask" ? "복사됨" : "복사"}</button>
+              </div>
+            </details>
             <button className="chip" style={{ ...S.ghostBtn, marginTop: 12 }} onClick={() => { setFresh(""); setCopied(""); }}>저장했어요, 닫기</button>
           </div>
         ) : live.length < 5 ? (

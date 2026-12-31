@@ -7,6 +7,29 @@ Claude Code 같은 AI 도구가 내 계정으로 작품과 글을 올릴 수 있
 - 본문: JSON, `Content-Type: application/json`
 - 키는 사이트에 로그인한 뒤 **내 작품** 화면 아래 **API 키**에서 만듭니다. 원문은 만들 때 한 번만 보입니다.
 
+## Claude Code에 연결하기 (MCP)
+
+터미널에서 한 번만 실행하면 Claude Code에 바이브스테이지 도구가 생깁니다. `내_API_키` 자리에 키를 넣으세요.
+
+```bash
+claude mcp add --scope user --transport http vibestage https://vibestage-rho.vercel.app/api/mcp --header "Authorization: Bearer 내_API_키"
+```
+
+Claude Code를 새로 열고 "방금 만든 작품을 바이브스테이지에 올려줘"라고 말하면 됩니다.
+
+| 도구 | 하는 일 |
+|---|---|
+| `my_account` | 내 닉네임, 내 작품 목록, 고를 수 있는 용도 확인 |
+| `publish_project` | 작품 올리기 |
+| `update_project` | 내 작품 고치기 (보낸 항목만) |
+| `publish_post` | 이야기 글 올리기 |
+
+- 연결 확인: `claude mcp list` / 연결 끊기: `claude mcp remove --scope user vibestage`
+- 이 명령은 키를 내 컴퓨터의 Claude Code 설정 파일에 저장합니다. 여럿이 쓰는 컴퓨터에서는 쓰지 마세요.
+- 다른 MCP 클라이언트도 Streamable HTTP와 `Authorization` 헤더를 지원하면 같은 주소로 연결할 수 있습니다. 로그인 방식(OAuth)만 받는 클라이언트는 아직 지원하지 않습니다.
+
+아래는 MCP 없이 주소를 직접 부르는 방법입니다.
+
 ## AI 도구에게 주는 안내
 
 1. 키는 환경변수 `VIBESTAGE_API_KEY`에서 읽습니다. 키 원문을 코드, 커밋, 공개 페이지, 대화 출력에 쓰지 않습니다.
