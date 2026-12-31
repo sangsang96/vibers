@@ -33,6 +33,15 @@ const MAKING_QS = [["why", "왜 만들었어?"], ["stuck", "어디서 제일 막
 const TRY_QS = [["result", "받게 되는 결과"], ["input", "넣어야 하는 것"], ["limits", "안 되는 것"]];
 const TRY_STORAGE = ["저장 안 함", "내 기기에만 저장", "서버에 저장"];
 const TRY_AI = ["보내지 않음", "보냄"];
+const REPORT_REASONS = [
+  ["harmful", "악성 코드나 사기가 의심돼요"],
+  ["rights", "내 저작권이나 초상권을 침해해요"],
+  ["privacy", "개인정보가 드러나 있어요"],
+  ["offensive", "음란하거나 폭력적이거나 혐오스러워요"],
+  ["spam", "광고나 도배예요"],
+  ["other", "다른 이유예요"],
+];
+const REPORT_LABEL = Object.fromEntries(REPORT_REASONS);
 const CMT_KINDS = [["tried", "써봤어요"], ["bug", "버그 제보"], ["idea", "아이디어"], ["question", "질문"]];
 const KIND_LABEL = Object.fromEntries(CMT_KINDS);
 const KIND_TONE = { bug: { background: "#F6E3DE", color: "#8A3324" }, idea: { background: "#E3EAEF", color: "#3F5A70" } };
@@ -122,6 +131,8 @@ export default function App() {
   const [stats, setStats] = useState(null);   // 관리자 통계
   const [users, setUsers] = useState([]);     // 관리자: 사용자 목록
   const [adminComments, setAdminComments] = useState([]); // 관리자: 전체 댓글
+  const [reports, setReports] = useState(undefined); // 관리자: 확인할 신고 (undefined 불러오는 중, null 실패)
+  const [reportFor, setReportFor] = useState(null); // 신고 칸을 펼친 작품 id. 로그인하고 돌아와도 이어서 쓴다
   const [unread, setUnread] = useState(0);   // 안 읽은 알림 수
   const [notis, setNotis] = useState([]);    // 알림 목록
   const [legalDoc, setLegalDoc] = useState(null); // 'terms' | 'privacy' | null (약관 모달)
@@ -315,6 +326,28 @@ export default function App() {
     setItems((it) => it.filter((p) => p.id !== id));
     setComments((cs) => { const n = { ...cs }; delete n[id]; return n; });
     flash("작품을 무대에서 내렸습니다");
+    return true;
+  };
+
+  // ── 신고 ──
+  const startReport = (id) => { setReportFor(id); requireAuth("detail"); };
+  const submitReport = async (id, reason, detail) => {
+    try { await db.submitReport(id, reason, detail, user.id); return true; }
+    catch (e) {
+      console.error("[submitReport]", e);
+      const m = String((e && e.message) || "");
+      flash(/[가-힣]/.test(m) ? m : "신고를 보내지 못했습니다. 쓴 내용은 그대로 있으니 다시 시도해 주세요.", "error");
+      return false;
+    }
+  };
+  const closeReport = async (r, remove) => {
+    // 작품을 내리면 그 작품에 들어온 다른 신고도 함께 끝난다
+    const ids = remove ? reports.filter((x) => x.project_id === r.project_id).map((x) => x.id) : [r.id];
+    if (remove && !(await deleteItem(r.project_id))) return;
+    try { await db.closeReports(ids, remove ? "resolved" : "dismissed"); }
+    catch (e) { console.error("[closeReports]", e); flash("신고 처리를 저장하지 못했습니다. 다시 시도해 주세요.", "error"); db.fetchOpenReports().then(setReports); return; }
+    setReports((rs) => (rs || []).filter((x) => !ids.includes(x.id)));
+    if (!remove) flash("신고를 문제 없음으로 끝냈습니다");
   };
   // 관리자 전용: 댓글 삭제
   const deleteComment = async (itemId, cmtId) => {
@@ -335,6 +368,7 @@ export default function App() {
     db.fetchStats().then(setStats).catch(() => {});
     db.fetchUsers().then(setUsers).catch(() => {});
     db.fetchAllComments().then(setAdminComments).catch(() => {});
+    db.fetchOpenReports().then(setReports).catch(() => setReports(null));
   };
   useEffect(() => {
     if (view === "admin" && isAdmin) loadAdminData();
@@ -512,7 +546,7 @@ export default function App() {
               || [...items].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))[0]
             } />
         )}
-        {view === "noti" && <Noti list={notis} onBrowse={() => setView("feed")} onOpen={(pid) => { const p = items.find((x) => x.id === pid); if (p) openDetail(p); }} />}
+        {view === "noti" && <Noti list={notis} onBrowse={() => setView("feed")} onAdmin={() => setView("admin")} onOpen={(pid) => { const p = items.find((x) => x.id === pid); if (p) openDetail(p); }} />}
         {view === "saved" && (
           <Bookmarks list={items.filter((p) => saved[p.id])} onOpen={openDetail} onBrowse={() => setView("feed")}
             loggedIn={!!user} onLogin={() => { setAuthNext("saved"); setView("auth"); }} chalLabel={chalLabel}
@@ -529,7 +563,9 @@ export default function App() {
             challenge={chalById[(items.find((x) => x.id === sel.id) || sel).challenge_id] || null} onChallenge={goChallenge}
             weekNo={weekOf[sel.id]}
             stories={posts === null ? null : posts.filter((x) => x.project_id === sel.id)}
-            onOpenPost={openPost} onWriteAbout={() => startWrite({ project_id: sel.id, kind: "story" })} />
+            onOpenPost={openPost} onWriteAbout={() => startWrite({ project_id: sel.id, kind: "story" })}
+            reporting={!!user && reportFor === sel.id} onStartReport={() => startReport(sel.id)}
+            onCloseReport={() => setReportFor(null)} onReport={(reason, detail) => submitReport(sel.id, reason, detail)} />
         )}
         {view === "auth" && (
           <Auth onDone={() => { setView(authNext || "feed"); setAuthNext(null); window.scrollTo(0, 0); flash("환영합니다"); }}
@@ -575,7 +611,8 @@ export default function App() {
             items={items} allComments={adminComments} onDeleteItem={deleteItem} onDeleteComment={deleteComment}
             stats={stats} users={users} onDeleteUser={deleteUser}
             cats={cats} onAddCat={addCat} onDeleteCat={deleteCat} onPickFeatured={pickFeatured}
-            challenges={challenges} onAddChallenge={addChallenge} onDeleteChallenge={removeChallenge} stages={stages} />
+            challenges={challenges} onAddChallenge={addChallenge} onDeleteChallenge={removeChallenge} stages={stages}
+            reports={reports} onCloseReport={closeReport} onOpenItem={(id) => { const p = items.find((x) => x.id === id); if (p) openDetail(p); }} />
         )}
       </main>
       {isPhone && SHARE_BAR_VIEWS.includes(view) && (
@@ -975,7 +1012,7 @@ function timeAgo(iso) {
   return new Date(iso).toLocaleDateString("ko-KR");
 }
 
-function Noti({ list, onOpen, onBrowse }) {
+function Noti({ list, onOpen, onBrowse, onAdmin }) {
   return (
     <div style={S.formWrap} className="rise">
       <h1 style={S.formH1} className="rise-1">알림</h1>
@@ -988,14 +1025,16 @@ function Noti({ list, onOpen, onBrowse }) {
           </div>
         </div>
       ) : list.map((n) => (
-        <a key={n.id} href={n.project_id ? `/?p=${n.project_id}` : "/"}
+        <a key={n.id} href={n.type === "report" ? "/?v=admin" : n.project_id ? `/?p=${n.project_id}` : "/"}
           style={{ ...S.notiRow, color: "inherit", textDecoration: "none", ...(n.is_read ? {} : S.notiUnread) }}
-          onClick={(e) => { e.preventDefault(); if (n.project_id) onOpen(n.project_id); }}>
-          <span style={S.notiIcon} aria-hidden="true">{n.type === "like" ? <Heart size={16} weight="fill" /> : <ChatCircle size={16} weight="fill" />}</span>
+          onClick={(e) => { e.preventDefault(); if (n.type === "report") onAdmin(); else if (n.project_id) onOpen(n.project_id); }}>
+          <span style={S.notiIcon} aria-hidden="true">{n.type === "report" ? <Flag size={16} weight="fill" /> : n.type === "like" ? <Heart size={16} weight="fill" /> : <ChatCircle size={16} weight="fill" />}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={S.notiText}>
-              <b>@{n.actor_username}</b>님이 <b>{n.project_title}</b>에
-              {n.type === "like" ? " 공감했어요" : " 후기를 남겼어요"}
+              {n.type === "report" ? <><b>{n.project_title}</b>에 신고가 들어왔어요</> : <>
+                <b>@{n.actor_username}</b>님이 <b>{n.project_title}</b>에
+                {n.type === "like" ? " 공감했어요" : " 후기를 남겼어요"}
+              </>}
             </div>
             {n.comment_text && <div style={S.notiComment}>“{n.comment_text}”</div>}
             <div style={S.notiTime}>
@@ -1537,7 +1576,54 @@ function Bookmarks({ list, onOpen, onLike, liked, onSave, saved, onBrowse, first
   );
 }
 
-function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved, isOwner, isFirst, onTool, onEdit, related = [], onOpen, onShare, challenge, onChallenge, weekNo, stories = null, onOpenPost, onWriteAbout }) {
+// 신고 칸: 보내고 나면 확인 문구로 바뀐다
+function ReportForm({ onReport, onClose }) {
+  const [reason, setReason] = useState("");
+  const [detail, setDetail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const boxRef = useRef(null);
+  useEffect(() => { boxRef.current?.focus(); boxRef.current?.scrollIntoView({ block: "nearest" }); }, [sent]);
+  if (sent) {
+    return (
+      <div ref={boxRef} tabIndex={-1} role="status" style={S.reportBox}>
+        <b style={S.reportH}>신고를 받았어요</b>
+        <p style={S.reportNote}>운영자가 확인하고, 문제가 있으면 작품을 내려요. 신고한 사람은 작품을 올린 사람에게 알려지지 않아요.</p>
+        <button className="chip" style={S.ghostBtn} onClick={onClose}>닫기</button>
+      </div>
+    );
+  }
+  const needDetail = reason === "other" && detail.trim().length < 5;
+  const ready = reason && !needDetail && !busy;
+  const send = async () => {
+    if (!ready) return;
+    setBusy(true);
+    const done = await onReport(reason, detail.trim());
+    setBusy(false);
+    if (done) setSent(true);
+  };
+  return (
+    <div ref={boxRef} tabIndex={-1} role="group" aria-labelledby="report-h" style={S.reportBox}>
+      <b id="report-h" style={S.reportH}>어떤 문제가 있나요?</b>
+      {REPORT_REASONS.map(([k, label]) => (
+        <label key={k} style={S.reportOpt}>
+          <input type="radio" name="report-reason" value={k} checked={reason === k} onChange={() => setReason(k)} style={S.checkbox} />
+          {label}
+        </label>
+      ))}
+      <textarea style={{ ...S.in, minHeight: 76, marginTop: 8, fontSize: 14.5 }} value={detail} maxLength={1000} aria-label="자세한 설명"
+        onChange={(e) => setDetail(e.target.value)}
+        placeholder={reason === "rights" ? "원본 주소와 권리자임을 알 수 있는 내용을 적어주세요" : reason === "other" ? "무엇이 문제인지 5자 이상 적어주세요" : "어디가 문제인지 적어주시면 더 빨리 확인할 수 있어요 (선택)"} />
+      <p style={S.reportNote}>데모가 안 열리는 문제라면 후기에서 "버그 제보"로 남겨주세요. 메이커가 바로 볼 수 있어요.</p>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button className="cta" style={{ ...S.cta, ...(ready ? {} : S.ctaOff) }} disabled={!ready} onClick={send}>{busy ? "보내는 중" : "신고 보내기"}</button>
+        <button className="chip" style={S.ghostBtn} onClick={onClose}>취소</button>
+      </div>
+    </div>
+  );
+}
+
+function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobile, canWrite, onSave, isSaved, isOwner, isFirst, onTool, onEdit, related = [], onOpen, onShare, challenge, onChallenge, weekNo, stories = null, onOpenPost, onWriteAbout, reporting, onStartReport, onCloseReport, onReport }) {
   const isLiked = !!liked[p.id];
   // 탭 제목·브라우저 기록에 작품 이름이 남도록
   useEffect(() => {
@@ -1818,6 +1904,9 @@ function Detail({ p, onBack, onLike, liked, comments, onComment, onTrack, isMobi
               구경, 데모 체험, 코드 활용까지 전부 <b>무료</b>입니다.
               <b> 상업적 이용</b>은 메이커 @{p.builder} 에게 수익이 정산되는 방식으로 준비 중이에요.
             </div>
+            {!isOwner && (reporting
+              ? <ReportForm key={p.id} onReport={onReport} onClose={onCloseReport} />
+              : <button className="link" style={S.reportLink} onClick={onStartReport}><Flag size={14} aria-hidden="true" /> 이 작품 신고하기</button>)}
           </div>
         </aside>
       </div>
@@ -2423,7 +2512,7 @@ function ChallengeForm({ onAdd }) {
 // ── 관리자 콘솔 ─────────────────────────────────────────────
 // 더 이상 하드코딩 비밀번호가 없습니다. 권한은 서버의 profiles.role 로만 결정됩니다.
 // 실제 삭제 보호는 반드시 Supabase RLS 정책으로 서버에서 한 번 더 막아야 합니다(문서 참고).
-function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onDeleteComment, stats, users, onDeleteUser, cats, onAddCat, onDeleteCat, onPickFeatured, challenges = [], onAddChallenge, onDeleteChallenge, stages = [] }) {
+function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onDeleteComment, stats, users, onDeleteUser, cats, onAddCat, onDeleteCat, onPickFeatured, challenges = [], onAddChallenge, onDeleteChallenge, stages = [], reports, onCloseReport, onOpenItem }) {
   const [confirmId, setConfirmId] = useState(null);
   const [newCat, setNewCat] = useState("");
   const [featSel, setFeatSel] = useState("");
@@ -2464,6 +2553,38 @@ function Admin({ isAdmin, user, onGoLogin, items, allComments, onDeleteItem, onD
         <h1 style={S.formH1}>관리자 콘솔</h1>
       </div>
       <p style={S.formSub}>서비스 현황을 보고, 부적절한 작품·댓글·사용자를 삭제할 수 있습니다. 삭제는 되돌릴 수 없습니다.</p>
+
+      {/* ── 신고 ── */}
+      <h2 style={S.secTitle}>확인할 신고{reports ? ` (${reports.length})` : ""}</h2>
+      {reports === undefined ? <p style={S.empty}>신고를 불러오는 중…</p>
+        : reports === null ? <p style={S.empty} role="alert">신고를 불러오지 못했습니다. 새로고침해 주세요.</p>
+        : reports.length === 0 ? <p style={S.empty}>확인할 신고가 없습니다.</p>
+        : reports.map((r) => (
+          <div key={r.id} style={S.msgCard}>
+            <b style={{ fontSize: 15 }}>{REPORT_LABEL[r.reason] || r.reason}</b>
+            <div style={{ ...S.adminRowMeta, marginTop: 4 }}>
+              {r.project_title} · @{r.project_builder || "알 수 없음"} · 신고한 사람 {r.reporter ? `@${r.reporter}` : "탈퇴한 회원"} · {timeAgo(r.created_at)}
+            </div>
+            {r.detail && <p style={S.reportDetail}>{r.detail}</p>}
+            {!r.project_id && <p style={S.note}>이미 내려간 작품입니다.</p>}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+              {r.project_id && <button className="chip" style={S.ghostBtn} onClick={() => onOpenItem(r.project_id)}>작품 보기</button>}
+              <button className="chip" style={S.ghostBtn} onClick={() => onCloseReport(r, false)}>{r.project_id ? "문제 없음" : "확인 끝"}</button>
+              {r.project_id && confirmId !== `rep-${r.id}` && (
+                <button className="chip" style={{ ...S.ghostBtn, color: C.danger }} onClick={() => setConfirmId(`rep-${r.id}`)}>작품 내리기</button>
+              )}
+            </div>
+            {confirmId === `rep-${r.id}` && (
+              <div style={S.confirmBox} role="alertdialog" aria-label="작품 내리기 확인">
+                <p style={{ margin: "0 0 10px", fontSize: 13.5, color: C.ink }}>작품과 후기가 지워지고 되돌릴 수 없어요.</p>
+                <div style={S.confirmRow}>
+                  <button className="cta" style={S.delConfirm} onClick={() => { setConfirmId(null); onCloseReport(r, true); }}>작품 내리기</button>
+                  <button className="chip" style={S.delCancel} onClick={() => setConfirmId(null)}>취소</button>
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
 
       {/* ── 통계 대시보드 ── */}
       <h2 style={S.secTitle}>통계</h2>
@@ -2977,6 +3098,12 @@ const S = {
   gateLabel: { fontSize: 12, fontWeight: 500, color: C.muted, letterSpacing: ".01em", marginBottom: 12 },
   gatePrice: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", fontSize: 14, borderBottom: `1px solid ${C.line}` },
   ownedBox: { background: C.paperAlt, border: `1px solid ${C.line}`, color: C.ink, padding: 14, borderRadius: 8, fontSize: 14, fontWeight: 500, textAlign: "center" },
+  reportLink: { display: "inline-flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: "10px 0", marginTop: 8, minHeight: 40, fontSize: 13, color: C.sub, cursor: "pointer" },
+  reportBox: { marginTop: 14, padding: 14, border: `1px solid ${C.lineStrong}`, borderRadius: 10, background: C.paper, outline: "none" },
+  reportH: { display: "block", fontSize: 14.5, color: C.ink, marginBottom: 6 },
+  reportOpt: { display: "flex", alignItems: "center", gap: 10, minHeight: 38, fontSize: 14, color: C.ink, cursor: "pointer", lineHeight: 1.4 },
+  reportNote: { fontSize: 12.5, color: C.sub, lineHeight: 1.55, margin: "10px 0 12px" },
+  reportDetail: { margin: "10px 0 0", fontSize: 14, lineHeight: 1.6, color: C.ink, whiteSpace: "pre-line", overflowWrap: "anywhere" },
   noComm: { background: C.paperAlt, border: `1px solid ${C.line}`, padding: 14, borderRadius: 8, fontSize: 13.5, color: C.sub, lineHeight: 1.5 },
   note: { fontSize: 12, color: C.muted, marginTop: 10, lineHeight: 1.5 },
 

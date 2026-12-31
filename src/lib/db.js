@@ -361,6 +361,37 @@ export async function deletePost(id) {
   if (error) throw error;
 }
 
+// ── 작품 신고 (쿼리14) ──────────────────────────────────────
+// 신고 내용은 관리자만 읽을 수 있어서, 넣은 행을 다시 받아오지 않는다.
+export async function submitReport(projectId, reason, detail, userId) {
+  if (isMock) {
+    mem.reports = mem.reports || [];
+    if (mem.reports.some((r) => r.project_id === projectId && r.reporter_id === userId && r.status === "open")) throw new Error("이미 신고한 작품이에요. 운영자가 확인하고 있어요.");
+    const p = mem.projects.find((x) => x.id === projectId) || {};
+    mem.reports.unshift({ id: nextId(), project_id: projectId, project_title: p.title, project_builder: p.builder, reporter_id: userId, reporter: "mock", reason, detail: detail || null, status: "open", created_at: new Date().toISOString() });
+    return;
+  }
+  const { error } = await supabase.from("reports").insert({ project_id: projectId, reason, detail: detail || null });
+  if (error && error.code === "23505") throw new Error("이미 신고한 작품이에요. 운영자가 확인하고 있어요.");
+  if (error) throw error;
+}
+
+// 관리자: 아직 확인하지 않은 신고. 불러오지 못하면 null (0건으로 보이면 안 된다)
+export async function fetchOpenReports() {
+  if (isMock) return (mem.reports || []).filter((r) => r.status === "open").map((r) => ({ ...r }));
+  const { data, error } = await supabase.from("reports")
+    .select("id, project_id, project_title, project_builder, reason, detail, created_at, profiles(username)")
+    .eq("status", "open").order("created_at", { ascending: false }).limit(200);
+  if (error) { console.error("[fetchOpenReports]", error.message); return null; }
+  return data.map(({ profiles, ...r }) => ({ ...r, reporter: profiles?.username || null }));
+}
+
+export async function closeReports(ids, status) {
+  if (isMock) { (mem.reports || []).forEach((r) => { if (ids.includes(r.id)) r.status = status; }); return; }
+  const { error } = await supabase.from("reports").update({ status }).in("id", ids);
+  if (error) throw error;
+}
+
 // ── API 키 (쿼리12) ─────────────────────────────────────────
 // 표가 아직 없으면 null → 화면에서 API 키 칸을 숨긴다
 export async function listApiKeys() {
